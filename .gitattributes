@@ -1,0 +1,7 @@
+# Normalise line endings in the index and check out LF everywhere, so the repo
+# stops mixing CRLF and LF files across contributors.
+* text=auto eol=lf
+
+# The shipped SQLite dataset is binary: never diff it, never try to merge it and
+# never apply EOL conversion to it.
+*.db binary -diff -merge
