@@ -1,84 +1,69 @@
-from agents.planner import Planner
-from typing import Dict, Any
-import re
-from .dataset_selection import DatasetSelectionAgent
-from .schema_cleaning import SchemaCleaningAgent
-from .text_to_sql import TextToSQLAgent
-from .sql_debugging import SQLDebuggingAgent
-from .hypothetical_analysis import HypotheticalAnalysisAgent
-from .result_formatting import ResultFormattingAgent
-from database import create_connection
+"""The /what-if planner: real rows first, then a projection from them.
+
+Two things went away here. The regex ``re.search(r"If (.*?) played", user_input)``
+extracted a player name that the rest of the method never used, and the
+``except Exception: return {"error": str(e)}`` wrapper reported every failure as
+a success. The ``finally: if 'conn' in locals()`` dance went too: the connection
+now belongs to the request, not to the planner.
+"""
+
+import logging
+import sqlite3
+
+from python_backend.agents.hypothetical_analysis import HypotheticalAnalysisAgent
+from python_backend.agents.planner import Planner, PlanResult, SqlPipeline
+from python_backend.agents.result_formatting import ResultFormattingAgent
+from python_backend.schemas import QueryRequest
+
+__all__ = ["WhatIfPlanner"]
+
+logger = logging.getLogger(__name__)
+
 
 class WhatIfPlanner(Planner):
-    def plan(self, user_input: str) -> Dict[str, Any]:
+    """Answers /what-if: a hypothetical projected from real statistics."""
+
+    def __init__(
+        self,
+        *,
+        pipeline: SqlPipeline,
+        hypothetical_analysis: HypotheticalAnalysisAgent,
+        result_formatting: ResultFormattingAgent,
+    ) -> None:
+        """Initialise the planner.
+
+        Args:
+            pipeline: The shared selection-to-execution pipeline.
+            hypothetical_analysis: Projects the scenario from the real rows.
+            result_formatting: Writes the user-facing answer.
         """
-        Creates a plan for the What-If Analysis feature.
-        Returns a dict with:
-          - "summary": formatted LLM summary,
-          - "needs_chart": bool,
-          - or {"error": "..."} on failure.
+        self.pipeline = pipeline
+        self.hypothetical_analysis = hypothetical_analysis
+        self.result_formatting = result_formatting
+
+    def plan(self, request: QueryRequest, conn: sqlite3.Connection) -> PlanResult:
+        """Pull the real data behind the scenario, then project it.
+
+        Args:
+            request: The validated request carrying the scenario.
+            conn: A read-only connection.
+
+        Returns:
+            The answer and its row statistics.
+
+        Raises:
+            WicketWiseError: On any deliberate failure.
         """
-        try:
-            # 1) Basic parsing (optional—you could rely entirely on the LLM)
-            player_match = re.search(r"If (.*?) played", user_input, re.IGNORECASE)
-            player_name = player_match.group(1).strip() if player_match else None
-
-            # 2) Instantiate agents
-            ds_agent   = DatasetSelectionAgent()
-            sc_agent   = SchemaCleaningAgent()
-            tts_agent  = TextToSQLAgent()
-            dbg_agent  = SQLDebuggingAgent(api_key=tts_agent.api_key)
-            hypo_agent = HypotheticalAnalysisAgent(api_key=tts_agent.api_key)
-            fmt_agent  = ResultFormattingAgent(api_key=tts_agent.api_key)
-
-            # 3) Select & clean schema
-            conn = create_connection("wicketwise.db")
-            ds_info = ds_agent.select_dataset(user_input, connection=conn)
-            cleaned = sc_agent.clean_schema(ds_info)
-
-            # 4) Build schema_str
-            schema_lines = []
-            for tbl in cleaned["tables"]:
-                cols = cleaned["fields"].get(tbl, [])
-                schema_lines.append(f"{tbl}({', '.join(cols)})")
-            schema_str = "Tables:\n" + "\n".join(schema_lines)
-
-            # 5) Generate SQL for the real-data pull
-            sql_query = tts_agent.generate_sql(
-                user_query=user_input,
-                schema_info=schema_str
-            )
-
-            # 6) Debug & execute SQL → real_data_results + executed_sql
-            real_data_results, executed_sql = dbg_agent.debug_sql(
-                sql_query=sql_query,
-                connection=conn,
-                schema=schema_str
-            )
-
-            # 7) Hypothetical analysis
-            # Pass just the results dict/list and the scenario string
-            hypothetical_text = hypo_agent.analyze(
-                query_results=real_data_results,
-                what_if_scenario=user_input
-            )
-
-            # 8) Format everything together
-            summary, needs_chart = fmt_agent.format_results(
-                query_results=real_data_results,
-                original_query=user_input,
-                executed_sql=executed_sql,
-                analysis_results=hypothetical_text
-            )
-
-            return {
-                "summary": summary,
-                "needs_chart": needs_chart
-            }
-
-        except Exception as e:
-            return {"error": str(e)}
-
-        finally:
-            if 'conn' in locals() and conn:
-                conn.close()
+        execution = self.pipeline.execute(request.query, conn)
+        rows = execution.result.to_dicts()
+        row_count = len(execution.result.rows)
+        logger.debug("projecting a what-if from %d real row(s)", row_count)
+        projection = self.hypothetical_analysis.analyze(rows, request.query)
+        summary = self.result_formatting.format_results(
+            request.query,
+            rows,
+            row_count=row_count,
+            truncated=execution.result.truncated,
+            analysis=projection,
+        )
+        return PlanResult(summary=summary, row_count=row_count, truncated=execution.result.truncated)

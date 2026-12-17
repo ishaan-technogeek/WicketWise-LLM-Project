@@ -1,152 +1,212 @@
+"""Execution of generated SQL, with a bounded repair loop.
+
+The previous loop could essentially never succeed. Its prompt asked the model to
+"identify and explain the likely cause" and then "suggest a corrected SQL
+query", and ``_strip_markdown`` deleted the fence markers while keeping the
+explanation, so the "corrected" string was English prose with SQL embedded in
+it. That blob went straight to ``cursor.execute``, failed with a new syntax
+error, and the next attempt was fed something worse - while the original,
+possibly nearly-correct statement was discarded.
+
+Four changes make the loop meaningful:
+
+* The prompt demands the corrected statement and nothing else, and
+  :func:`~python_backend.agents.text_to_sql.extract_sql` *captures* the fenced
+  block instead of deleting fences.
+* Every candidate - generated or repaired - goes through
+  :func:`~python_backend.db.assert_select_only`, and a repair candidate that
+  fails the guard is discarded in favour of the original statement rather than
+  replacing it.
+* Execution goes through :func:`~python_backend.db.run_select`, so the row cap,
+  truncation flag, column labels and timeout watchdog all apply.
+* An empty result set is a valid answer. The old ``if not results: raise
+  sqlite3.Error("No rows returned")`` is gone, so a question whose honest answer
+  is "no matching data" no longer burns two repair round trips and then fails.
+  The loop retries genuine :class:`sqlite3.Error` only.
+"""
+
+import logging
 import sqlite3
-import re
-from typing import List, Any, Tuple
-from langchain.prompts import PromptTemplate
-from langchain.chains import LLMChain
-from langchain_google_genai import ChatGoogleGenerativeAI
-import os
+from dataclasses import dataclass
+
+from langchain_core.language_models import BaseChatModel
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
+
+from python_backend.agents.text_to_sql import extract_sql
+from python_backend.db import SelectResult, assert_select_only, run_select
+from python_backend.errors import SqlGenerationError, SqlGuardError
+from python_backend.llm import invoke_text
+
+__all__ = ["ExecutedQuery", "SQLDebuggingAgent"]
+
+logger = logging.getLogger(__name__)
+
+GIVE_UP_SENTINEL = "ERROR"
+"""Reply that means the model cannot repair the statement. Checked case-insensitively."""
+
+SQL_REPAIR_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            "You repair SQLite SELECT statements for a read-only IPL cricket database.\n\n"
+            "Database schema, authoritative - these are the only tables and columns that exist:\n"
+            "{schema}\n\n"
+            "Guidelines:\n"
+            "- Reply with the corrected statement and nothing else: one SQLite statement starting with "
+            "SELECT or WITH, no explanation, no commentary, no markdown fences.\n"
+            "- Keep the original intent. Change only what the error requires.\n"
+            "- Use only the tables and columns in the schema above, with the exact casing shown there.\n"
+            "- Correct misspelled player, team, venue and column names using the schema.\n"
+            f"- If you cannot produce a corrected statement, reply with exactly {GIVE_UP_SENTINEL}.",
+        ),
+        (
+            "human",
+            "Statement that failed:\n{sql}\n\nSQLite reported:\n{error}\n\nCorrected statement:",
+        ),
+    ]
+)
+"""Fixed template. The statement and the SQLite message are values, so braces in them are harmless."""
+
+
+@dataclass(frozen=True)
+class ExecutedQuery:
+    """A statement that ran successfully, with its result.
+
+    Attributes:
+        sql: The statement that actually executed, after any repair. This is the
+            normalised form the guard returned, not the raw model reply.
+        result: Labelled columns, capped rows and the truncation flag.
+    """
+
+    sql: str
+    result: SelectResult
+
 
 class SQLDebuggingAgent:
-    def __init__(self, api_key: str =None, retries: int = 3):
-        self.api_key = "AIzaSyCGZvV_wKpFeW2KFFnvSTi4-5HuZVeea50"
-        if not self.api_key:
-            raise ValueError("API key must be provided to SQLDebuggingAgent")
-        self.llm = ChatGoogleGenerativeAI(
-            model="gemini-1.5-flash",
-            google_api_key=self.api_key
-        )
+    """Runs a candidate statement, repairing it a bounded number of times."""
 
-        
-        self.debug_prompt = PromptTemplate(
-            input_variables=["sql_query", "error_message", "schema"],
-            template=(
-                "You are an expert SQL assistant. A user submitted the following SQL query, "
-                "which failed with the provided error message.\n\n"
-                "SQL Query:\n{sql_query}\n\n"
-                "Error Message:\n{error_message}\n\n"
-                "Database Schema:\n{schema}\n\n"
-                "Please do the following:\n"
-                "1. Analyze the error message and the SQL query in the context of the given schema.\n"
-                "2. Identify and explain the likely cause of the error.\n"
-                "3. Suggest a corrected SQL query that resolves the issue.\n"
-                "   - If you notice possible mistakes in table or column or players names (especially those related to popular cricket players or teams), "
-                "     use your best judgment to correct them based on the schema.\n"
-                "4. If you are unable to fix the query, simply respond with 'ERROR'.\n\n"
-                
-            )
-        )
+    def __init__(self, llm: BaseChatModel, attempts: int) -> None:
+        """Initialise the agent.
 
+        Args:
+            llm: A deterministic chat client, normally from
+                :func:`~python_backend.llm.repair_chat_model` so that client
+                retries and this loop do not multiply.
+            attempts: Repair attempts after the first failure, from
+                ``settings.sql_repair_attempts``. ``0`` disables repair.
 
-        self.debug_chain = LLMChain(
-            llm=self.llm,
-            prompt=self.debug_prompt
-        )
-        self.retries = retries
-
-    def _strip_markdown(self, text: str) -> str:
-        # Remove fenced code blocks ```sql ... ```
-        text = re.sub(r"```(?:sql)?", "", text).strip()
-        # Remove any remaining backticks
-        return text.strip("` \n")
-
-    # def debug_sql(
-    #     self,
-    #     sql_query: str,
-    #     connection: sqlite3.Connection,
-    #     schema: str
-    # ) -> List[Any]:
-    #     """
-    #     Attempts to execute a SQL query and uses the LLM to debug it on failure.
-
-    #     :param sql_query: Initial SQL string from TextToSQLAgent.
-    #     :param connection: sqlite3.Connection to the target DB.
-    #     :param schema: The textual schema context passed to the LLM.
-    #     :returns: List of rows on successful execution.
-    #     :raises: Exception if debugging fails after retries or LLM returns [ERROR].
-    #     """
-    #     last_error = None
-
-    #     for attempt in range(1, self.retries + 1):
-    #         try:
-    #             cursor = connection.cursor()
-    #             cursor.execute(sql_query)
-    #             print(f"SQL executed successfully: {sql_query}")
-    #             # Fetch all results
-    #             print(cursor.fetchall())
-    #             return cursor.fetchall()
-    #         except sqlite3.Error as e:
-    #             last_error = str(e)
-    #             # If this was our last attempt, break out
-    #             if attempt == self.retries:
-    #                 break
-    #             print(f"Attempt {attempt} failed: {last_error}")
-    #             # Otherwise, ask the LLM for a corrected query
-    #             llm_reply = self.debug_chain.run(
-    #                 sql_query=sql_query,
-    #                 error_message=last_error,
-    #                 schema=schema
-    #             )
-    #             corrected = self._strip_markdown(llm_reply)
-
-    #             if corrected.strip().upper() == "ERROR":
-    #                 # LLM says it cannot fix it
-    #                 break
-
-    #             # Use the corrected SQL for the next attempt
-    #             sql_query = corrected
-
-    #     # If we get here, all attempts failed
-    #     raise Exception(
-    #         f"SQLDebuggingAgent: Query failed after {self.retries} attempts.\n"
-    #         f"Last error was: {last_error}\n"
-    #         f"Last SQL tried:\n{sql_query}"
-    #     )
-    
-    def debug_sql(
-        self,
-        sql_query: str,
-        connection: sqlite3.Connection,
-        schema: str
-    ) -> Tuple[List[Any], str]:
+        Raises:
+            ValueError: If ``attempts`` is negative.
         """
+        if attempts < 0:
+            raise ValueError(f"'attempts' must be zero or more, got {attempts}")
+        self.llm = llm
+        self.attempts = attempts
+        self._chain = SQL_REPAIR_PROMPT | llm | StrOutputParser()
+
+    def _extract_sql(self, text: str) -> str:
+        """Return the statement in a repair reply.
+
+        Delegates to :func:`~python_backend.agents.text_to_sql.extract_sql` so
+        that generation and repair cannot drift apart in how they read a reply.
+
+        Args:
+            text: The raw repair reply.
+
         Returns:
-          - results: the fetched rows
-          - final_sql: the SQL string that actually executed (possibly corrected)
+            The captured statement, or an empty string.
         """
-        last_error = None
+        return extract_sql(text)
 
-        for attempt in range(1, self.retries + 1):
+    def debug_sql(self, sql_query: str, connection: sqlite3.Connection, schema_text: str) -> ExecutedQuery:
+        """Execute ``sql_query``, repairing it on genuine SQL errors.
+
+        Args:
+            sql_query: Candidate statement from
+                :meth:`~python_backend.agents.text_to_sql.TextToSQLAgent.generate_sql`.
+            connection: A connection from
+                :func:`~python_backend.db.read_only_connection`.
+            schema_text: Rendered schema, shown to the model when repairing.
+
+        Returns:
+            The statement that ran and its result. ``result.rows`` may be empty:
+            the dataset ends in 2016, so "no rows" is a routine answer.
+
+        Raises:
+            SqlGuardError: If the *generated* statement is not a single
+                read-only SELECT. Repair cannot fix a guard rejection, so it is
+                not retried.
+            SqlExecutionError: If the watchdog aborts the statement.
+            UpstreamLLMError: If a repair call fails.
+            SqlGenerationError: If every attempt failed with a SQL error. The
+                SQLite message is kept in ``detail`` for the logs only; it names
+                real tables and columns.
+        """
+        original = sql_query
+        candidate = sql_query
+        last_error: sqlite3.Error | None = None
+
+        for attempt in range(self.attempts + 1):
             try:
-                cursor = connection.cursor()
-                cursor.execute(sql_query)
-                results = cursor.fetchall()
+                statement = assert_select_only(candidate)
+            except SqlGuardError:
+                if candidate == original:
+                    # The model's own output is not read-only SQL. Nothing to repair.
+                    raise
+                logger.warning("repair candidate rejected by the SQL guard; keeping the original statement")
+                candidate = original
+                continue
 
-                # treat zero‐hits as an error if you like...
-                if not results:
-                    raise sqlite3.Error("No rows returned")
-
-                return results, sql_query
-
-            except sqlite3.Error as e:
-                last_error = str(e)
-                if attempt == self.retries:
+            try:
+                result = run_select(connection, statement)
+            except sqlite3.Error as error:
+                # Guard rejections and watchdog aborts arrive as WicketWiseError and
+                # are deliberately not caught here: only a genuine SQL fault - a bad
+                # column, a syntax error - is worth another model round trip.
+                last_error = error
+                logger.info("attempt %d/%d failed: %s", attempt + 1, self.attempts + 1, error)
+                if attempt == self.attempts:
                     break
-
-                # ask LLM to fix it
-                llm_reply = self.debug_chain.run(
-                    sql_query=sql_query,
-                    error_message=last_error,
-                    schema=schema
-                )
-                corrected = self._strip_markdown(llm_reply)
-                if corrected.strip().upper() == "ERROR":
+                repaired = self._repair(statement, error, schema_text)
+                if repaired is None:
                     break
-                sql_query = corrected
+                candidate = repaired
+                continue
 
-        raise Exception(
-            f"SQL failed after {self.retries} attempts.\n"
-            f"Last error: {last_error}\n"
-            f"Last SQL tried:\n{sql_query}"
+            logger.debug("statement succeeded on attempt %d with %d row(s)", attempt + 1, len(result.rows))
+            return ExecutedQuery(sql=statement, result=result)
+
+        raise SqlGenerationError(
+            detail=f"statement failed after {self.attempts + 1} attempt(s): {last_error}; last sql={candidate[:300]!r}"
+        ) from last_error
+
+    def _repair(self, statement: str, error: sqlite3.Error, schema_text: str) -> str | None:
+        """Ask the model for a corrected statement.
+
+        Args:
+            statement: The statement that failed.
+            error: The SQLite error it raised.
+            schema_text: Rendered schema.
+
+        Returns:
+            The corrected statement, or ``None`` when the model declines or
+            returns nothing usable.
+
+        Raises:
+            UpstreamLLMError: If the model call fails.
+        """
+        reply = invoke_text(
+            self._chain,
+            {"schema": schema_text, "sql": statement, "error": str(error)},
+            stage="sql_repair",
         )
-
-
+        if reply.strip().upper() == GIVE_UP_SENTINEL:
+            logger.info("model declined to repair the statement")
+            return None
+        repaired = self._extract_sql(reply)
+        if not repaired:
+            logger.warning("repair reply contained no statement")
+            return None
+        logger.debug("repair candidate: %s", repaired)
+        return repaired

@@ -1,81 +1,57 @@
-# query_planner.py
+"""The /query planner: a direct answer to a direct question.
 
-from typing import Dict, Any
-from .dataset_selection import DatasetSelectionAgent
-from .schema_cleaning import SchemaCleaningAgent
-from .text_to_sql import TextToSQLAgent
-from .sql_debugging import SQLDebuggingAgent
-from .result_formatting import ResultFormattingAgent
-from database import create_connection
-from abc import ABC, abstractmethod
+This planner used to construct five agents inside ``plan()`` - rebuilding two
+vector stores, about 66 embedding calls, on every request - and then wrap the
+whole body in ``except Exception: return {"error": str(e)}``, which turned every
+failure into an HTTP 200 carrying a stack-trace fragment. It now receives the
+shared pipeline and lets typed errors reach the single exception handler.
+"""
 
-class Planner(ABC):
-    @abstractmethod
-    def plan(self, user_input: str) -> dict:
-        pass
+import logging
+import sqlite3
+
+from python_backend.agents.planner import Planner, PlanResult, SqlPipeline
+from python_backend.agents.result_formatting import ResultFormattingAgent
+from python_backend.schemas import QueryRequest
+
+__all__ = ["QueryPlanner"]
+
+logger = logging.getLogger(__name__)
+
+
 class QueryPlanner(Planner):
-    def plan(self, user_input: str) -> Dict[str, Any]:
-        """
-        Creates a plan for answering a direct query.
+    """Answers /query: one question, one statement, one answer."""
+
+    def __init__(self, *, pipeline: SqlPipeline, result_formatting: ResultFormattingAgent) -> None:
+        """Initialise the planner.
 
         Args:
-            user_input: The user's query string.
+            pipeline: The shared selection-to-execution pipeline.
+            result_formatting: Writes the user-facing answer.
+        """
+        self.pipeline = pipeline
+        self.result_formatting = result_formatting
+
+    def plan(self, request: QueryRequest, conn: sqlite3.Connection) -> PlanResult:
+        """Answer the question.
+
+        Args:
+            request: The validated request carrying the question.
+            conn: A read-only connection.
 
         Returns:
-            A dict containing:
-              - "summary": formatted LLM summary,
-              - "needs_chart": whether a chart should be generated,
-              - or {"error": "..."} on failure.
+            The answer and its row statistics.
+
+        Raises:
+            WicketWiseError: On any deliberate failure.
         """
-        try:
-            # 1) Instantiate agents
-            ds_agent  = DatasetSelectionAgent()
-            sc_agent  = SchemaCleaningAgent()
-            tts_agent = TextToSQLAgent()
-            dbg_agent = SQLDebuggingAgent(api_key=tts_agent.api_key)
-            fmt_agent = ResultFormattingAgent(api_key=tts_agent.api_key)
-
-            # 2) Select dataset
-            ds_info = ds_agent.select_dataset(user_input)
-
-            # 3) Clean schema
-            cleaned = sc_agent.clean_schema(ds_info)
-
-            # 4) Build a schema string for the LLM
-            schema_lines = []
-            for tbl in cleaned["tables"]:
-                cols = cleaned["fields"].get(tbl, [])
-                schema_lines.append(f"{tbl}({', '.join(cols)})")
-            schema_str = "Tables:\n" + "\n".join(schema_lines)
-
-            # 5) Generate SQL from natural language + schema
-            sql_query = tts_agent.generate_sql(
-                user_query=user_input,
-                schema_info=schema_str
-            )
-
-            # 6) Debug & execute SQL, capturing both results and the final SQL
-            conn = create_connection("wicketwise.db")
-            try:
-                query_results, executed_sql = dbg_agent.debug_sql(
-                    sql_query=sql_query,
-                    connection=conn,
-                    schema=schema_str
-                )
-            finally:
-                conn.close()
-
-            # 7) Format the results, passing along the executed SQL for context
-            summary, needs_chart = fmt_agent.format_results(
-                query_results=query_results,
-                original_query=user_input,
-                executed_sql=executed_sql
-            )
-
-            return {
-                "summary": summary,
-                "needs_chart": needs_chart
-            }
-
-        except Exception as e:
-            return {"error": str(e)}
+        execution = self.pipeline.execute(request.query, conn)
+        row_count = len(execution.result.rows)
+        logger.debug("query answered from %d row(s)", row_count)
+        summary = self.result_formatting.format_results(
+            request.query,
+            execution.result.to_dicts(),
+            row_count=row_count,
+            truncated=execution.result.truncated,
+        )
+        return PlanResult(summary=summary, row_count=row_count, truncated=execution.result.truncated)

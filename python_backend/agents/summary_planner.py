@@ -1,101 +1,133 @@
-from abc import ABC, abstractmethod
+"""The /summary planner: a career or team summary for one named entity.
 
-class Planner(ABC):
-    @abstractmethod
-    def plan(self, user_input: str) -> dict:
-        pass
-from langchain.chains import LLMChain
-from .dataset_selection import DatasetSelectionAgent
-from .schema_cleaning import SchemaCleaningAgent
-from .text_to_sql import TextToSQLAgent
-from .sql_debugging import SQLDebuggingAgent
-from .result_formatting import ResultFormattingAgent
-import os
-from database import create_connection # Import create_connection from database.py
-from langchain_google_genai import ChatGoogleGenerativeAI
-import re
-from typing import Dict, Any
-from langchain.prompts import PromptTemplate  # Import PromptTemplate
+The old implementation spent an LLM call extracting a name and then threw the
+question away, generating SQL from ``f"get career statistics for {player_name}"``.
+Everything that distinguished "Summarize bowling stats for Zaheer Khan" from
+"Tell me about batsman Virat Kohli" was discarded *before* retrieval - even
+though the corpus is split into batting-template and bowling-template examples
+for exactly that distinction, and the generation prompt explicitly asks the
+model to match the role in the question.
+
+Now the original question reaches
+:meth:`~python_backend.agents.text_to_sql.TextToSQLAgent.generate_sql` and the
+extracted name fills its own slot. An extraction that finds nothing is no longer
+fatal either: it used to return ``{"error": "Could not identify a player or team
+name in the query."}`` for any question phrased without a proper noun.
+"""
+
+import logging
+import sqlite3
+
+from langchain_core.language_models import BaseChatModel
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
+
+from python_backend.agents.planner import Planner, PlanResult, SqlPipeline
+from python_backend.agents.result_formatting import ResultFormattingAgent
+from python_backend.errors import UpstreamLLMError
+from python_backend.llm import DATA_BLOCK_RULES, as_data_block, invoke_text
+from python_backend.schemas import QueryRequest
+
+__all__ = ["SummaryPlanner"]
+
+logger = logging.getLogger(__name__)
+
+MAX_ENTITY_CHARS = 100
+"""Longest reply accepted as an entity name. Anything longer is a sentence, not a name."""
+
+_NO_ENTITY_REPLIES = frozenset({"", "none", "null", "n/a", "unknown"})
+
+ENTITY_EXTRACTION_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            "You extract the single player or team name that a cricket question is about.\n\n"
+            "{data_rules}\n\n"
+            "Guidelines:\n"
+            "- Reply with the name only: no explanation, no punctuation, no quotes.\n"
+            "- If the question names no player or team, reply with exactly NONE.",
+        ),
+        ("human", "{question}\n\nName:"),
+    ]
+).partial(data_rules=DATA_BLOCK_RULES)
+"""Fixed template. The question is a value, so braces in it are harmless."""
+
 
 class SummaryPlanner(Planner):
-    def __init__(self, api_key: str = "AIzaSyCGZvV_wKpFeW2KFFnvSTi4-5HuZVeea50"):
-        # Use same API key for both extraction and SQL agents
-        self.api_key = "AIzaSyCGZvV_wKpFeW2KFFnvSTi4-5HuZVeea50"
-        if not self.api_key:
-            raise ValueError("GOOGLE_API_KEY not set for SummaryPlanner")
+    """Answers /summary: a statistical summary of one player or team."""
 
-        # LLMChain for name extraction
-        extract_prompt = PromptTemplate(
-            template="""
-Given this user request:
+    def __init__(
+        self,
+        *,
+        pipeline: SqlPipeline,
+        result_formatting: ResultFormattingAgent,
+        entity_llm: BaseChatModel,
+    ) -> None:
+        """Initialise the planner.
 
-  "{user_query}"
+        Args:
+            pipeline: The shared selection-to-execution pipeline.
+            result_formatting: Writes the user-facing answer.
+            entity_llm: A deterministic chat client used only to name the entity.
+        """
+        self.pipeline = pipeline
+        self.result_formatting = result_formatting
+        self.entity_llm = entity_llm
+        self._entity_chain = ENTITY_EXTRACTION_PROMPT | entity_llm | StrOutputParser()
 
-Extract the single player name or team name whose career summary is being requested.
-Return **only** the name, with no extra words.
-If you cannot find one, return an empty string.
-""",
-            input_variables=["user_query"]
+    def plan(self, request: QueryRequest, conn: sqlite3.Connection) -> PlanResult:
+        """Summarise the entity the question is about.
+
+        Args:
+            request: The validated request carrying the question.
+            conn: A read-only connection.
+
+        Returns:
+            The answer and its row statistics.
+
+        Raises:
+            WicketWiseError: On any deliberate failure.
+        """
+        entity = self._extract_entity(request.query)
+        execution = self.pipeline.execute(request.query, conn, entity=entity)
+        summary = self.result_formatting.format_results(
+            request.query,
+            execution.result.to_dicts(),
+            row_count=len(execution.result.rows),
+            truncated=execution.result.truncated,
         )
-        self.extract_chain = LLMChain(
-            llm=ChatGoogleGenerativeAI(
-                model="gemini-1.5-flash",
-                google_api_key=self.api_key
-            ),
-            prompt=extract_prompt
+        return PlanResult(
+            summary=summary,
+            row_count=len(execution.result.rows),
+            truncated=execution.result.truncated,
         )
 
-        # Other agents
-        self.ds_agent  = DatasetSelectionAgent()
-        self.sc_agent  = SchemaCleaningAgent()
-        self.tts_agent = TextToSQLAgent()
-        self.dbg_agent = SQLDebuggingAgent(api_key=self.api_key)
-        self.fmt_agent = ResultFormattingAgent(api_key=self.api_key)
+    def _extract_entity(self, query: str) -> str | None:
+        """Name the player or team the question is about.
 
-    def plan(self, user_query: str) -> Dict[str, Any]:
-        # 1) Extract the player/team name via LLM
-        raw_name = self.extract_chain.run(user_query=user_query).strip()
-        player_name = raw_name or None
+        A failure here is tolerated rather than fatal: the entity only fills a
+        hint slot, and the question itself still carries everything the
+        generator needs.
 
-        if not player_name:
-            return {"error": "Could not identify a player or team name in the query."}
+        Args:
+            query: The user's question.
 
-        # 2) Build schema, generate SQL, debug & execute, format — as before
-        conn = create_connection("wicketwise.db")
+        Returns:
+            The extracted name, or ``None`` when the model names nobody, the
+            reply is implausible as a name, or the call fails.
+        """
         try:
-            ds_info = self.ds_agent.select_dataset(user_query, connection=conn)
-            cleaned = self.sc_agent.clean_schema(ds_info)
+            reply = invoke_text(self._entity_chain, {"question": as_data_block(query)}, stage="entity_extraction")
+        except UpstreamLLMError as error:
+            logger.warning("entity extraction failed; continuing without an entity hint: %s", error.detail)
+            return None
 
-            # Build schema_str
-            schema_lines = [
-                f"{tbl}({', '.join(cleaned['fields'].get(tbl, []))})"
-                for tbl in cleaned["tables"]
-            ]
-            schema_str = "Tables:\n" + "\n".join(schema_lines)
-
-            print("Schema String: Successfully built schema string.")
-
-            # Generate and run SQL
-            sql_query = self.tts_agent.generate_sql(
-                user_query=f"get career statistics for {player_name}",
-                schema_info=schema_str
-            )
-            results, executed_sql = self.dbg_agent.debug_sql(
-                sql_query=sql_query,
-                connection=conn,
-                schema=schema_str
-            )
-
-            # Format final summary
-            summary, needs_chart = self.fmt_agent.format_results(
-                query_results=results,
-                original_query=user_query,
-                executed_sql=executed_sql
-            )
-
-            return {
-                "summary": summary,
-                "needs_chart": needs_chart
-            }
-        finally:
-            conn.close()
+        name = " ".join(reply.split())
+        if name.casefold() in _NO_ENTITY_REPLIES:
+            logger.debug("no entity named in the question")
+            return None
+        if len(name) > MAX_ENTITY_CHARS:
+            logger.warning("entity reply was %d characters; ignoring it", len(name))
+            return None
+        logger.debug("entity extracted: %s", name)
+        return name

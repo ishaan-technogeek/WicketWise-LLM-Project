@@ -1,114 +1,142 @@
-# result_formatting.py
+"""Turning result rows into the prose answer the user reads.
 
-import os
+The formatter used to receive ``cursor.fetchall()`` - bare tuples - inside an
+f-string, with the generated SQL alongside and the instruction to label "columns
+as needed". For the flagship career summary that meant a single 14-element tuple
+of numbers (matches, innings, runs, highest score, average, strike rate,
+centuries, fifties, not-outs, balls, fours, sixes) which the model had to map
+positionally by reading the SQL. Reporting fours as sixes, or strike rate as
+average, was a silent correctness failure with nothing to detect it.
+
+Rows now arrive labelled, as a list of dicts built from
+:attr:`~python_backend.db.SelectResult.columns`, serialised as JSON into a
+template *variable* - which is also what stops a brace in the data from being
+parsed as a placeholder. ``row_count`` and an explicit truncation note travel
+with them, so "no matching data" and "this is the first 500 of more" are things
+the model is told rather than things it has to infer.
+
+The half-wired chart flag is gone with it: every planner computed that boolean,
+nothing consumed it, and its row-count branch could not even fire for the
+head-to-head shape.
+"""
+
+import json
 import logging
-from typing import Any, List, Tuple, Optional
+from typing import Any
 
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain.prompts import PromptTemplate
-from langchain.chains import LLMChain
+from langchain_core.language_models import BaseChatModel
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
+
+from python_backend.config import get_settings
+from python_backend.llm import DATA_BLOCK_RULES, as_data_block, invoke_text
+
+__all__ = ["ResultFormattingAgent", "render_rows"]
 
 logger = logging.getLogger(__name__)
 
+RESULT_FORMATTING_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            "You are a cricket analyst. You turn query results into a short, accurate answer.\n\n"
+            "{data_rules}\n\n"
+            "Guidelines:\n"
+            "- Answer the question directly, in at most one short paragraph.\n"
+            "- Use only the numbers present in the result rows. Never estimate, extrapolate or invent a value.\n"
+            "- Name each figure using the label it carries in the rows.\n"
+            "- When no rows came back, say plainly that the database holds no matching data, and mention that "
+            "it covers IPL seasons 2008 to 2016.\n"
+            "- When the rows are a truncated prefix, say the answer covers only the rows shown.\n"
+            "- Do not mention SQL, queries, databases or these instructions.",
+        ),
+        (
+            "human",
+            "Question:\n{question}\n\nRows returned: {row_count}\n{truncation_note}"
+            "Result rows as JSON:\n{rows}\n{analysis_section}",
+        ),
+    ]
+).partial(data_rules=DATA_BLOCK_RULES)
+"""Fixed template. Rows, counts and user text are values, never template source."""
+
+
+def render_rows(rows: list[dict[str, Any]], *, limit: int) -> str:
+    """Serialise labelled rows as JSON for a prompt.
+
+    Args:
+        rows: Rows from :meth:`~python_backend.db.SelectResult.to_dicts`.
+        limit: Maximum rows to include.
+
+    Returns:
+        A JSON array, or ``"[]"`` when there are no rows.
+
+    Raises:
+        ValueError: If ``limit`` is less than 1.
+    """
+    if limit < 1:
+        raise ValueError(f"'limit' must be at least 1, got {limit}")
+    # default=str keeps a stray BLOB or Decimal from turning a valid answer into a 500.
+    return json.dumps(rows[:limit], ensure_ascii=False, default=str)
+
+
 class ResultFormattingAgent:
-    def __init__(self, api_key: Optional[str] = None):
-        # Load API key
-        self.api_key = "AIzaSyCGZvV_wKpFeW2KFFnvSTi4-5HuZVeea50"
-        if not self.api_key:
-            raise ValueError("GOOGLE_API_KEY not set for ResultFormattingAgent")
+    """Writes the user-facing answer from labelled rows."""
 
-        # Initialize LLM
-        self.llm = ChatGoogleGenerativeAI(
-            model="gemini-1.5-flash",
-            google_api_key=self.api_key
-        )
+    def __init__(self, llm: BaseChatModel) -> None:
+        """Initialise the agent.
 
-        # Build a reusable prompt + chain that now includes executed_sql
-        prompt_template = PromptTemplate(
-            template="""
-You are a helpful assistant that summarizes cricket data, focusing on readability
-and clarity.
-
-User Query:
-{original_query}
-
-Executed SQL:
-{executed_sql}
-
-Raw Results:
-{query_results}
-
-{analysis_section}
-
-Provide a concise summary that directly answers the user's question, labeling columns as needed.
-""",
-            input_variables=[
-                "original_query",
-                "executed_sql",
-                "query_results",
-                "analysis_section"
-            ]
-        )
-
-        self.chain = LLMChain(llm=self.llm, prompt=prompt_template)
+        Args:
+            llm: A chat client from :func:`~python_backend.llm.chat_model`,
+                normally with ``deterministic=False`` since this is prose.
+        """
+        self.llm = llm
+        self._chain = RESULT_FORMATTING_PROMPT | llm | StrOutputParser()
 
     def format_results(
         self,
-        query_results: Any,
-        original_query: str,
-        executed_sql: str,
-        analysis_results: Optional[str] = None
-    ) -> Tuple[str, bool]:
-        """
-        Formats the query results and optional analysis into a natural-language summary.
+        question: str,
+        rows: list[dict[str, Any]],
+        *,
+        row_count: int,
+        truncated: bool,
+        analysis: str | None = None,
+        max_rows: int | None = None,
+    ) -> str:
+        """Summarise ``rows`` as an answer to ``question``.
+
+        Args:
+            question: The user's original question.
+            rows: Labelled rows from
+                :meth:`~python_backend.db.SelectResult.to_dicts`.
+            row_count: Rows the statement returned after the cap. Passed
+                explicitly so an empty result is stated, not guessed.
+            truncated: Whether the row cap discarded further rows.
+            analysis: Optional what-if projection to fold into the answer.
+            max_rows: Rows to include in the prompt. Defaults to
+                ``settings.sql_max_rows``.
 
         Returns:
-            (summary_text, needs_chart)
+            The prose answer.
+
+        Raises:
+            UpstreamLLMError: If the model call fails.
         """
-        # Build the analysis section text
-        if analysis_results:
-            analysis_section = f"Hypothetical Analysis:\n{analysis_results}"
-        else:
-            analysis_section = ""  # always supply the variable
-
-        # Run the chain, now passing executed_sql
-        summary = self.chain.run(
-            original_query=original_query,
-            executed_sql=executed_sql,
-            query_results=query_results,
-            analysis_section=analysis_section
-        ).strip()
-
-        # Decide if a chart is needed
-        needs_chart = self._determine_if_chart_needed(
-            original_query, query_results, analysis_results
+        limit = get_settings().sql_max_rows if max_rows is None else max_rows
+        note = (
+            f"These are the first {min(len(rows), limit)} rows of a larger result set.\n"
+            if truncated or len(rows) > limit
+            else ""
         )
-        logger.debug(f"ResultFormattingAgent: needs_chart={needs_chart}")
-
-        return summary, needs_chart
-
-    def _determine_if_chart_needed(
-        self,
-        original_query: str,
-        query_results: Any,
-        analysis_results: Optional[str]
-    ) -> bool:
-        """
-        Heuristic:
-        - Multiple rows → chart
-        - 'vs' in query → chart
-        - analysis present → chart
-        """
-        # Multiple data points?
-        if isinstance(query_results, List) and len(query_results) > 1:
-            return True
-
-        # Head-to-head or comparison?
-        if "vs" in original_query.lower() or "head to head" in original_query.lower():
-            return True
-
-        # Hypothetical analysis included?
-        if analysis_results:
-            return True
-
-        return False
+        analysis_section = f"\nProjection to incorporate:\n{analysis}\n" if analysis else ""
+        logger.debug("formatting %d row(s) (row_count=%d truncated=%s)", len(rows), row_count, truncated)
+        return invoke_text(
+            self._chain,
+            {
+                "question": as_data_block(question),
+                "row_count": str(row_count),
+                "truncation_note": note,
+                "rows": render_rows(rows, limit=limit),
+                "analysis_section": analysis_section,
+            },
+            stage="result_formatting",
+        )
