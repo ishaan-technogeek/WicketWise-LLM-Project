@@ -1,0 +1,700 @@
+{
+  "version": 1,
+  "examples": [
+    {
+      "id": "ts-001",
+      "question": "Generate a summary for Virat Kohli as a batsmen",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            bbb.Match_Id,\n            bbb.Innings_No,\n            SUM(bs.Runs_Scored)   AS Runs,\n            CASE \n              WHEN MAX(wt.Player_Out) IS NULL THEN 1 \n              ELSE 0 \n            END                    AS NotOut\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        LEFT JOIN Wicket_Taken wt\n          ON  bbb.Match_Id   = wt.Match_Id\n          AND bbb.Over_Id    = wt.Over_Id\n          AND bbb.Ball_Id    = wt.Ball_Id\n          AND bbb.Innings_No = wt.Innings_No\n          AND wt.Player_Out  = bbb.Striker\n        GROUP BY bbb.Striker, bbb.Match_Id, bbb.Innings_No\n    ),\n    PerBatsmanInnings AS (\n        SELECT\n            Player_Id,\n            COUNT(*)                                    AS Innings_Played,\n            MAX(Runs)                                   AS Highest_Score,\n            SUM(CASE WHEN Runs >= 100 THEN 1 ELSE 0 END) AS Centuries,\n            SUM(CASE WHEN Runs BETWEEN 50 AND 99 THEN 1 ELSE 0 END) AS Half_Centuries,\n            SUM(NotOut)                                 AS Not_Outs\n        FROM InningStats\n        GROUP BY Player_Id\n    ),\n    PerBatsmanBalls AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            COUNT(DISTINCT pm.Match_Id)                 AS Matches_Played,\n            SUM(bs.Runs_Scored)                         AS Runs_Scored,\n            COUNT(*)                                    AS Balls_Faced,\n            SUM(CASE WHEN bs.Runs_Scored = 4 THEN 1 ELSE 0 END) AS Fours,\n            SUM(CASE WHEN bs.Runs_Scored = 6 THEN 1 ELSE 0 END) AS Sixes\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        JOIN Player_Match pm\n          ON  bbb.Striker    = pm.Player_Id\n          AND bbb.Match_Id   = pm.Match_Id\n        GROUP BY bbb.Striker\n    )\n    SELECT\n        p.Player_Name               AS Player,\n        pb.Matches_Played,\n        pi.Innings_Played            AS Innings,\n        pb.Runs_Scored,\n        pi.Highest_Score,\n        CASE \n          WHEN (pi.Innings_Played - pi.Not_Outs) = 0 \n          THEN NULL \n          ELSE ROUND(pb.Runs_Scored * 1.0 \n                     / (pi.Innings_Played - pi.Not_Outs), 2) \n        END                          AS Batting_Average,\n        ROUND(100.0 * pb.Runs_Scored / pb.Balls_Faced, 2) AS Strike_Rate,\n        pi.Centuries,\n        pi.Half_Centuries,\n        pi.Not_Outs,\n        pb.Balls_Faced,\n        pb.Fours,\n        pb.Sixes\n    FROM Player p\n    JOIN PerBatsmanBalls   pb ON pb.Player_Id = p.Player_Id\n    JOIN PerBatsmanInnings pi ON pi.Player_Id = p.Player_Id\n    WHERE p.Player_Name = 'Virat Kohli'\n    ;\n  "
+    },
+    {
+      "id": "ts-002",
+      "question": "Summarise Rohit Sharma's career",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            bbb.Match_Id,\n            bbb.Innings_No,\n            SUM(bs.Runs_Scored)   AS Runs,\n            CASE \n              WHEN MAX(wt.Player_Out) IS NULL THEN 1 \n              ELSE 0 \n            END                    AS NotOut\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        LEFT JOIN Wicket_Taken wt\n          ON  bbb.Match_Id   = wt.Match_Id\n          AND bbb.Over_Id    = wt.Over_Id\n          AND bbb.Ball_Id    = wt.Ball_Id\n          AND bbb.Innings_No = wt.Innings_No\n          AND wt.Player_Out  = bbb.Striker\n        GROUP BY bbb.Striker, bbb.Match_Id, bbb.Innings_No\n    ),\n    PerBatsmanInnings AS (\n        SELECT\n            Player_Id,\n            COUNT(*)                                    AS Innings_Played,\n            MAX(Runs)                                   AS Highest_Score,\n            SUM(CASE WHEN Runs >= 100 THEN 1 ELSE 0 END) AS Centuries,\n            SUM(CASE WHEN Runs BETWEEN 50 AND 99 THEN 1 ELSE 0 END) AS Half_Centuries,\n            SUM(NotOut)                                 AS Not_Outs\n        FROM InningStats\n        GROUP BY Player_Id\n    ),\n    PerBatsmanBalls AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            COUNT(DISTINCT pm.Match_Id)                 AS Matches_Played,\n            SUM(bs.Runs_Scored)                         AS Runs_Scored,\n            COUNT(*)                                    AS Balls_Faced,\n            SUM(CASE WHEN bs.Runs_Scored = 4 THEN 1 ELSE 0 END) AS Fours,\n            SUM(CASE WHEN bs.Runs_Scored = 6 THEN 1 ELSE 0 END) AS Sixes\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        JOIN Player_Match pm\n          ON  bbb.Striker    = pm.Player_Id\n          AND bbb.Match_Id   = pm.Match_Id\n        GROUP BY bbb.Striker\n    )\n    SELECT\n        p.Player_Name               AS Player,\n        pb.Matches_Played,\n        pi.Innings_Played            AS Innings,\n        pb.Runs_Scored,\n        pi.Highest_Score,\n        CASE \n          WHEN (pi.Innings_Played - pi.Not_Outs) = 0 \n          THEN NULL \n          ELSE ROUND(pb.Runs_Scored * 1.0 \n                     / (pi.Innings_Played - pi.Not_Outs), 2) \n        END                          AS Batting_Average,\n        ROUND(100.0 * pb.Runs_Scored / pb.Balls_Faced, 2) AS Strike_Rate,\n        pi.Centuries,\n        pi.Half_Centuries,\n        pi.Not_Outs,\n        pb.Balls_Faced,\n        pb.Fours,\n        pb.Sixes\n    FROM Player p\n    JOIN PerBatsmanBalls   pb ON pb.Player_Id = p.Player_Id\n    JOIN PerBatsmanInnings pi ON pi.Player_Id = p.Player_Id\n    WHERE p.Player_Name = 'Rohit Sharma'\n    ;\n  "
+    },
+    {
+      "id": "ts-003",
+      "question": "Give a highlight of Sachin Tendulkars career",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            bbb.Match_Id,\n            bbb.Innings_No,\n            SUM(bs.Runs_Scored)   AS Runs,\n            CASE \n              WHEN MAX(wt.Player_Out) IS NULL THEN 1 \n              ELSE 0 \n            END                    AS NotOut\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        LEFT JOIN Wicket_Taken wt\n          ON  bbb.Match_Id   = wt.Match_Id\n          AND bbb.Over_Id    = wt.Over_Id\n          AND bbb.Ball_Id    = wt.Ball_Id\n          AND bbb.Innings_No = wt.Innings_No\n          AND wt.Player_Out  = bbb.Striker\n        GROUP BY bbb.Striker, bbb.Match_Id, bbb.Innings_No\n    ),\n    PerBatsmanInnings AS (\n        SELECT\n            Player_Id,\n            COUNT(*)                                    AS Innings_Played,\n            MAX(Runs)                                   AS Highest_Score,\n            SUM(CASE WHEN Runs >= 100 THEN 1 ELSE 0 END) AS Centuries,\n            SUM(CASE WHEN Runs BETWEEN 50 AND 99 THEN 1 ELSE 0 END) AS Half_Centuries,\n            SUM(NotOut)                                 AS Not_Outs\n        FROM InningStats\n        GROUP BY Player_Id\n    ),\n    PerBatsmanBalls AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            COUNT(DISTINCT pm.Match_Id)                 AS Matches_Played,\n            SUM(bs.Runs_Scored)                         AS Runs_Scored,\n            COUNT(*)                                    AS Balls_Faced,\n            SUM(CASE WHEN bs.Runs_Scored = 4 THEN 1 ELSE 0 END) AS Fours,\n            SUM(CASE WHEN bs.Runs_Scored = 6 THEN 1 ELSE 0 END) AS Sixes\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        JOIN Player_Match pm\n          ON  bbb.Striker    = pm.Player_Id\n          AND bbb.Match_Id   = pm.Match_Id\n        GROUP BY bbb.Striker\n    )\n    SELECT\n        p.Player_Name               AS Player,\n        pb.Matches_Played,\n        pi.Innings_Played            AS Innings,\n        pb.Runs_Scored,\n        pi.Highest_Score,\n        CASE \n          WHEN (pi.Innings_Played - pi.Not_Outs) = 0 \n          THEN NULL \n          ELSE ROUND(pb.Runs_Scored * 1.0 \n                     / (pi.Innings_Played - pi.Not_Outs), 2) \n        END                          AS Batting_Average,\n        ROUND(100.0 * pb.Runs_Scored / pb.Balls_Faced, 2) AS Strike_Rate,\n        pi.Centuries,\n        pi.Half_Centuries,\n        pi.Not_Outs,\n        pb.Balls_Faced,\n        pb.Fours,\n        pb.Sixes\n    FROM Player p\n    JOIN PerBatsmanBalls   pb ON pb.Player_Id = p.Player_Id\n    JOIN PerBatsmanInnings pi ON pi.Player_Id = p.Player_Id\n    WHERE p.Player_Name = 'Sachin Tendulkar'\n    ;\n  "
+    },
+    {
+      "id": "ts-004",
+      "question": "Tell me about Gautam Gambhir",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            bbb.Match_Id,\n            bbb.Innings_No,\n            SUM(bs.Runs_Scored)   AS Runs,\n            CASE \n              WHEN MAX(wt.Player_Out) IS NULL THEN 1 \n              ELSE 0 \n            END                    AS NotOut\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        LEFT JOIN Wicket_Taken wt\n          ON  bbb.Match_Id   = wt.Match_Id\n          AND bbb.Over_Id    = wt.Over_Id\n          AND bbb.Ball_Id    = wt.Ball_Id\n          AND bbb.Innings_No = wt.Innings_No\n          AND wt.Player_Out  = bbb.Striker\n        GROUP BY bbb.Striker, bbb.Match_Id, bbb.Innings_No\n    ),\n    PerBatsmanInnings AS (\n        SELECT\n            Player_Id,\n            COUNT(*)                                    AS Innings_Played,\n            MAX(Runs)                                   AS Highest_Score,\n            SUM(CASE WHEN Runs >= 100 THEN 1 ELSE 0 END) AS Centuries,\n            SUM(CASE WHEN Runs BETWEEN 50 AND 99 THEN 1 ELSE 0 END) AS Half_Centuries,\n            SUM(NotOut)                                 AS Not_Outs\n        FROM InningStats\n        GROUP BY Player_Id\n    ),\n    PerBatsmanBalls AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            COUNT(DISTINCT pm.Match_Id)                 AS Matches_Played,\n            SUM(bs.Runs_Scored)                         AS Runs_Scored,\n            COUNT(*)                                    AS Balls_Faced,\n            SUM(CASE WHEN bs.Runs_Scored = 4 THEN 1 ELSE 0 END) AS Fours,\n            SUM(CASE WHEN bs.Runs_Scored = 6 THEN 1 ELSE 0 END) AS Sixes\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        JOIN Player_Match pm\n          ON  bbb.Striker    = pm.Player_Id\n          AND bbb.Match_Id   = pm.Match_Id\n        GROUP BY bbb.Striker\n    )\n    SELECT\n        p.Player_Name               AS Player,\n        pb.Matches_Played,\n        pi.Innings_Played            AS Innings,\n        pb.Runs_Scored,\n        pi.Highest_Score,\n        CASE \n          WHEN (pi.Innings_Played - pi.Not_Outs) = 0 \n          THEN NULL \n          ELSE ROUND(pb.Runs_Scored * 1.0 \n                     / (pi.Innings_Played - pi.Not_Outs), 2) \n        END                          AS Batting_Average,\n        ROUND(100.0 * pb.Runs_Scored / pb.Balls_Faced, 2) AS Strike_Rate,\n        pi.Centuries,\n        pi.Half_Centuries,\n        pi.Not_Outs,\n        pb.Balls_Faced,\n        pb.Fours,\n        pb.Sixes\n    FROM Player p\n    JOIN PerBatsmanBalls   pb ON pb.Player_Id = p.Player_Id\n    JOIN PerBatsmanInnings pi ON pi.Player_Id = p.Player_Id\n    WHERE p.Player_Name = 'Gautam Gambhir'\n    ;\n  "
+    },
+    {
+      "id": "ts-005",
+      "question": "Give a highlight of Sachin Tendulkars career",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            bbb.Match_Id,\n            bbb.Innings_No,\n            SUM(bs.Runs_Scored)   AS Runs,\n            CASE \n              WHEN MAX(wt.Player_Out) IS NULL THEN 1 \n              ELSE 0 \n            END                    AS NotOut\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        LEFT JOIN Wicket_Taken wt\n          ON  bbb.Match_Id   = wt.Match_Id\n          AND bbb.Over_Id    = wt.Over_Id\n          AND bbb.Ball_Id    = wt.Ball_Id\n          AND bbb.Innings_No = wt.Innings_No\n          AND wt.Player_Out  = bbb.Striker\n        GROUP BY bbb.Striker, bbb.Match_Id, bbb.Innings_No\n    ),\n    PerBatsmanInnings AS (\n        SELECT\n            Player_Id,\n            COUNT(*)                                    AS Innings_Played,\n            MAX(Runs)                                   AS Highest_Score,\n            SUM(CASE WHEN Runs >= 100 THEN 1 ELSE 0 END) AS Centuries,\n            SUM(CASE WHEN Runs BETWEEN 50 AND 99 THEN 1 ELSE 0 END) AS Half_Centuries,\n            SUM(NotOut)                                 AS Not_Outs\n        FROM InningStats\n        GROUP BY Player_Id\n    ),\n    PerBatsmanBalls AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            COUNT(DISTINCT pm.Match_Id)                 AS Matches_Played,\n            SUM(bs.Runs_Scored)                         AS Runs_Scored,\n            COUNT(*)                                    AS Balls_Faced,\n            SUM(CASE WHEN bs.Runs_Scored = 4 THEN 1 ELSE 0 END) AS Fours,\n            SUM(CASE WHEN bs.Runs_Scored = 6 THEN 1 ELSE 0 END) AS Sixes\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        JOIN Player_Match pm\n          ON  bbb.Striker    = pm.Player_Id\n          AND bbb.Match_Id   = pm.Match_Id\n        GROUP BY bbb.Striker\n    )\n    SELECT\n        p.Player_Name               AS Player,\n        pb.Matches_Played,\n        pi.Innings_Played            AS Innings,\n        pb.Runs_Scored,\n        pi.Highest_Score,\n        CASE \n          WHEN (pi.Innings_Played - pi.Not_Outs) = 0 \n          THEN NULL \n          ELSE ROUND(pb.Runs_Scored * 1.0 \n                     / (pi.Innings_Played - pi.Not_Outs), 2) \n        END                          AS Batting_Average,\n        ROUND(100.0 * pb.Runs_Scored / pb.Balls_Faced, 2) AS Strike_Rate,\n        pi.Centuries,\n        pi.Half_Centuries,\n        pi.Not_Outs,\n        pb.Balls_Faced,\n        pb.Fours,\n        pb.Sixes\n    FROM Player p\n    JOIN PerBatsmanBalls   pb ON pb.Player_Id = p.Player_Id\n    JOIN PerBatsmanInnings pi ON pi.Player_Id = p.Player_Id\n    WHERE p.Player_Name = 'Sachin Tendulkar'\n    ;\n  ",
+      "duplicate_of": "ts-003"
+    },
+    {
+      "id": "ts-006",
+      "question": "Give a highlight of Sachin Tendulkars career",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            bbb.Match_Id,\n            bbb.Innings_No,\n            SUM(bs.Runs_Scored)   AS Runs,\n            CASE \n              WHEN MAX(wt.Player_Out) IS NULL THEN 1 \n              ELSE 0 \n            END                    AS NotOut\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        LEFT JOIN Wicket_Taken wt\n          ON  bbb.Match_Id   = wt.Match_Id\n          AND bbb.Over_Id    = wt.Over_Id\n          AND bbb.Ball_Id    = wt.Ball_Id\n          AND bbb.Innings_No = wt.Innings_No\n          AND wt.Player_Out  = bbb.Striker\n        GROUP BY bbb.Striker, bbb.Match_Id, bbb.Innings_No\n    ),\n    PerBatsmanInnings AS (\n        SELECT\n            Player_Id,\n            COUNT(*)                                    AS Innings_Played,\n            MAX(Runs)                                   AS Highest_Score,\n            SUM(CASE WHEN Runs >= 100 THEN 1 ELSE 0 END) AS Centuries,\n            SUM(CASE WHEN Runs BETWEEN 50 AND 99 THEN 1 ELSE 0 END) AS Half_Centuries,\n            SUM(NotOut)                                 AS Not_Outs\n        FROM InningStats\n        GROUP BY Player_Id\n    ),\n    PerBatsmanBalls AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            COUNT(DISTINCT pm.Match_Id)                 AS Matches_Played,\n            SUM(bs.Runs_Scored)                         AS Runs_Scored,\n            COUNT(*)                                    AS Balls_Faced,\n            SUM(CASE WHEN bs.Runs_Scored = 4 THEN 1 ELSE 0 END) AS Fours,\n            SUM(CASE WHEN bs.Runs_Scored = 6 THEN 1 ELSE 0 END) AS Sixes\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        JOIN Player_Match pm\n          ON  bbb.Striker    = pm.Player_Id\n          AND bbb.Match_Id   = pm.Match_Id\n        GROUP BY bbb.Striker\n    )\n    SELECT\n        p.Player_Name               AS Player,\n        pb.Matches_Played,\n        pi.Innings_Played            AS Innings,\n        pb.Runs_Scored,\n        pi.Highest_Score,\n        CASE \n          WHEN (pi.Innings_Played - pi.Not_Outs) = 0 \n          THEN NULL \n          ELSE ROUND(pb.Runs_Scored * 1.0 \n                     / (pi.Innings_Played - pi.Not_Outs), 2) \n        END                          AS Batting_Average,\n        ROUND(100.0 * pb.Runs_Scored / pb.Balls_Faced, 2) AS Strike_Rate,\n        pi.Centuries,\n        pi.Half_Centuries,\n        pi.Not_Outs,\n        pb.Balls_Faced,\n        pb.Fours,\n        pb.Sixes\n    FROM Player p\n    JOIN PerBatsmanBalls   pb ON pb.Player_Id = p.Player_Id\n    JOIN PerBatsmanInnings pi ON pi.Player_Id = p.Player_Id\n    WHERE p.Player_Name = 'Sachin Tendulkar'\n    ;\n  ",
+      "duplicate_of": "ts-003"
+    },
+    {
+      "id": "ts-007",
+      "question": "tell me about Sourav Ganguly",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            bbb.Match_Id,\n            bbb.Innings_No,\n            SUM(bs.Runs_Scored)   AS Runs,\n            CASE \n              WHEN MAX(wt.Player_Out) IS NULL THEN 1 \n              ELSE 0 \n            END                    AS NotOut\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        LEFT JOIN Wicket_Taken wt\n          ON  bbb.Match_Id   = wt.Match_Id\n          AND bbb.Over_Id    = wt.Over_Id\n          AND bbb.Ball_Id    = wt.Ball_Id\n          AND bbb.Innings_No = wt.Innings_No\n          AND wt.Player_Out  = bbb.Striker\n        GROUP BY bbb.Striker, bbb.Match_Id, bbb.Innings_No\n    ),\n    PerBatsmanInnings AS (\n        SELECT\n            Player_Id,\n            COUNT(*)                                    AS Innings_Played,\n            MAX(Runs)                                   AS Highest_Score,\n            SUM(CASE WHEN Runs >= 100 THEN 1 ELSE 0 END) AS Centuries,\n            SUM(CASE WHEN Runs BETWEEN 50 AND 99 THEN 1 ELSE 0 END) AS Half_Centuries,\n            SUM(NotOut)                                 AS Not_Outs\n        FROM InningStats\n        GROUP BY Player_Id\n    ),\n    PerBatsmanBalls AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            COUNT(DISTINCT pm.Match_Id)                 AS Matches_Played,\n            SUM(bs.Runs_Scored)                         AS Runs_Scored,\n            COUNT(*)                                    AS Balls_Faced,\n            SUM(CASE WHEN bs.Runs_Scored = 4 THEN 1 ELSE 0 END) AS Fours,\n            SUM(CASE WHEN bs.Runs_Scored = 6 THEN 1 ELSE 0 END) AS Sixes\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        JOIN Player_Match pm\n          ON  bbb.Striker    = pm.Player_Id\n          AND bbb.Match_Id   = pm.Match_Id\n        GROUP BY bbb.Striker\n    )\n    SELECT\n        p.Player_Name               AS Player,\n        pb.Matches_Played,\n        pi.Innings_Played            AS Innings,\n        pb.Runs_Scored,\n        pi.Highest_Score,\n        CASE \n          WHEN (pi.Innings_Played - pi.Not_Outs) = 0 \n          THEN NULL \n          ELSE ROUND(pb.Runs_Scored * 1.0 \n                     / (pi.Innings_Played - pi.Not_Outs), 2) \n        END                          AS Batting_Average,\n        ROUND(100.0 * pb.Runs_Scored / pb.Balls_Faced, 2) AS Strike_Rate,\n        pi.Centuries,\n        pi.Half_Centuries,\n        pi.Not_Outs,\n        pb.Balls_Faced,\n        pb.Fours,\n        pb.Sixes\n    FROM Player p\n    JOIN PerBatsmanBalls   pb ON pb.Player_Id = p.Player_Id\n    JOIN PerBatsmanInnings pi ON pi.Player_Id = p.Player_Id\n    WHERE p.Player_Name = 'Sourav Ganguly'\n    ;\n  "
+    },
+    {
+      "id": "ts-008",
+      "question": "What has Dinesh Karthik done in his career",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            bbb.Match_Id,\n            bbb.Innings_No,\n            SUM(bs.Runs_Scored)   AS Runs,\n            CASE \n              WHEN MAX(wt.Player_Out) IS NULL THEN 1 \n              ELSE 0 \n            END                    AS NotOut\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        LEFT JOIN Wicket_Taken wt\n          ON  bbb.Match_Id   = wt.Match_Id\n          AND bbb.Over_Id    = wt.Over_Id\n          AND bbb.Ball_Id    = wt.Ball_Id\n          AND bbb.Innings_No = wt.Innings_No\n          AND wt.Player_Out  = bbb.Striker\n        GROUP BY bbb.Striker, bbb.Match_Id, bbb.Innings_No\n    ),\n    PerBatsmanInnings AS (\n        SELECT\n            Player_Id,\n            COUNT(*)                                    AS Innings_Played,\n            MAX(Runs)                                   AS Highest_Score,\n            SUM(CASE WHEN Runs >= 100 THEN 1 ELSE 0 END) AS Centuries,\n            SUM(CASE WHEN Runs BETWEEN 50 AND 99 THEN 1 ELSE 0 END) AS Half_Centuries,\n            SUM(NotOut)                                 AS Not_Outs\n        FROM InningStats\n        GROUP BY Player_Id\n    ),\n    PerBatsmanBalls AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            COUNT(DISTINCT pm.Match_Id)                 AS Matches_Played,\n            SUM(bs.Runs_Scored)                         AS Runs_Scored,\n            COUNT(*)                                    AS Balls_Faced,\n            SUM(CASE WHEN bs.Runs_Scored = 4 THEN 1 ELSE 0 END) AS Fours,\n            SUM(CASE WHEN bs.Runs_Scored = 6 THEN 1 ELSE 0 END) AS Sixes\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        JOIN Player_Match pm\n          ON  bbb.Striker    = pm.Player_Id\n          AND bbb.Match_Id   = pm.Match_Id\n        GROUP BY bbb.Striker\n    )\n    SELECT\n        p.Player_Name               AS Player,\n        pb.Matches_Played,\n        pi.Innings_Played            AS Innings,\n        pb.Runs_Scored,\n        pi.Highest_Score,\n        CASE \n          WHEN (pi.Innings_Played - pi.Not_Outs) = 0 \n          THEN NULL \n          ELSE ROUND(pb.Runs_Scored * 1.0 \n                     / (pi.Innings_Played - pi.Not_Outs), 2) \n        END                          AS Batting_Average,\n        ROUND(100.0 * pb.Runs_Scored / pb.Balls_Faced, 2) AS Strike_Rate,\n        pi.Centuries,\n        pi.Half_Centuries,\n        pi.Not_Outs,\n        pb.Balls_Faced,\n        pb.Fours,\n        pb.Sixes\n    FROM Player p\n    JOIN PerBatsmanBalls   pb ON pb.Player_Id = p.Player_Id\n    JOIN PerBatsmanInnings pi ON pi.Player_Id = p.Player_Id\n    WHERE p.Player_Name = 'Dinesh Karthik'\n    ;\n  "
+    },
+    {
+      "id": "ts-009",
+      "question": "Tell me about Dinesh Karthik",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            bbb.Match_Id,\n            bbb.Innings_No,\n            SUM(bs.Runs_Scored)   AS Runs,\n            CASE \n              WHEN MAX(wt.Player_Out) IS NULL THEN 1 \n              ELSE 0 \n            END                    AS NotOut\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        LEFT JOIN Wicket_Taken wt\n          ON  bbb.Match_Id   = wt.Match_Id\n          AND bbb.Over_Id    = wt.Over_Id\n          AND bbb.Ball_Id    = wt.Ball_Id\n          AND bbb.Innings_No = wt.Innings_No\n          AND wt.Player_Out  = bbb.Striker\n        GROUP BY bbb.Striker, bbb.Match_Id, bbb.Innings_No\n    ),\n    PerBatsmanInnings AS (\n        SELECT\n            Player_Id,\n            COUNT(*)                                    AS Innings_Played,\n            MAX(Runs)                                   AS Highest_Score,\n            SUM(CASE WHEN Runs >= 100 THEN 1 ELSE 0 END) AS Centuries,\n            SUM(CASE WHEN Runs BETWEEN 50 AND 99 THEN 1 ELSE 0 END) AS Half_Centuries,\n            SUM(NotOut)                                 AS Not_Outs\n        FROM InningStats\n        GROUP BY Player_Id\n    ),\n    PerBatsmanBalls AS (\n        SELECT\n            bbb.Striker           AS Player_Id,\n            COUNT(DISTINCT pm.Match_Id)                 AS Matches_Played,\n            SUM(bs.Runs_Scored)                         AS Runs_Scored,\n            COUNT(*)                                    AS Balls_Faced,\n            SUM(CASE WHEN bs.Runs_Scored = 4 THEN 1 ELSE 0 END) AS Fours,\n            SUM(CASE WHEN bs.Runs_Scored = 6 THEN 1 ELSE 0 END) AS Sixes\n        FROM Ball_by_Ball bbb\n        JOIN Batsman_Scored bs\n          ON  bbb.Match_Id   = bs.Match_Id\n          AND bbb.Over_Id    = bs.Over_Id\n          AND bbb.Ball_Id    = bs.Ball_Id\n          AND bbb.Innings_No = bs.Innings_No\n        JOIN Player_Match pm\n          ON  bbb.Striker    = pm.Player_Id\n          AND bbb.Match_Id   = pm.Match_Id\n        GROUP BY bbb.Striker\n    )\n    SELECT\n        p.Player_Name               AS Player,\n        pb.Matches_Played,\n        pi.Innings_Played            AS Innings,\n        pb.Runs_Scored,\n        pi.Highest_Score,\n        CASE \n          WHEN (pi.Innings_Played - pi.Not_Outs) = 0 \n          THEN NULL \n          ELSE ROUND(pb.Runs_Scored * 1.0 \n                     / (pi.Innings_Played - pi.Not_Outs), 2) \n        END                          AS Batting_Average,\n        ROUND(100.0 * pb.Runs_Scored / pb.Balls_Faced, 2) AS Strike_Rate,\n        pi.Centuries,\n        pi.Half_Centuries,\n        pi.Not_Outs,\n        pb.Balls_Faced,\n        pb.Fours,\n        pb.Sixes\n    FROM Player p\n    JOIN PerBatsmanBalls   pb ON pb.Player_Id = p.Player_Id\n    JOIN PerBatsmanInnings pi ON pi.Player_Id = p.Player_Id\n    WHERE p.Player_Name = 'Dinesh Karthik'\n    ;\n  "
+    },
+    {
+      "id": "ts-010",
+      "question": "Summarize bowling stats for Zaheer Khan",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n      SELECT\n        bbb.Bowler           AS Player_Id,\n        bbb.Match_Id,\n        bbb.Innings_No,\n        COUNT(wt.Player_Out) AS Wickets,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      GROUP BY\n        bbb.Bowler,\n        bbb.Match_Id,\n        bbb.Innings_No\n    ),\n    PerBowlerInnings AS (\n      SELECT\n        Player_Id,\n        COUNT(*)                                     AS Innings_Bowled,\n        MAX(Wickets)                                 AS Best_Bowling_Innings,\n        SUM(CASE WHEN Wickets >= 5 THEN 1 ELSE 0 END) AS Five_Wicket_Hauls\n      FROM InningStats\n      GROUP BY Player_Id\n    ),\n    PerBowlerBalls AS (\n      SELECT\n        bbb.Bowler                   AS Player_Id,\n        COUNT(DISTINCT pm.Match_Id)  AS Matches_Played,\n        COUNT(*)                     AS Balls_Bowled,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded,\n        COUNT(wt.Player_Out)         AS Wickets_Taken\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      JOIN Player_Match pm\n        ON  pm.Player_Id  = bbb.Bowler\n        AND pm.Match_Id   = bbb.Match_Id\n      GROUP BY bbb.Bowler\n    )\n    SELECT\n      p.Player_Name                   AS Player,\n      pb.Matches_Played,\n      pi.Innings_Bowled,\n      pb.Balls_Bowled,\n      pb.Runs_Conceded,\n      pb.Wickets_Taken,\n      pi.Best_Bowling_Innings,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Average,\n      CASE \n        WHEN pb.Balls_Bowled = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 6.0 / pb.Balls_Bowled, 2)\n      END                             AS Economy_Rate,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Balls_Bowled * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Strike_Rate,\n      pi.Five_Wicket_Hauls\n    FROM Player p\n    JOIN PerBowlerBalls   pb ON pb.Player_Id   = p.Player_Id\n    JOIN PerBowlerInnings pi ON pi.Player_Id   = p.Player_Id\n    WHERE p.Player_Name = 'Zaheer Khan';\n  "
+    },
+    {
+      "id": "ts-011",
+      "question": "tell me about the bowling stats of Ashish Nehra",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n      SELECT\n        bbb.Bowler           AS Player_Id,\n        bbb.Match_Id,\n        bbb.Innings_No,\n        COUNT(wt.Player_Out) AS Wickets,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      GROUP BY\n        bbb.Bowler,\n        bbb.Match_Id,\n        bbb.Innings_No\n    ),\n    PerBowlerInnings AS (\n      SELECT\n        Player_Id,\n        COUNT(*)                                     AS Innings_Bowled,\n        MAX(Wickets)                                 AS Best_Bowling_Innings,\n        SUM(CASE WHEN Wickets >= 5 THEN 1 ELSE 0 END) AS Five_Wicket_Hauls\n      FROM InningStats\n      GROUP BY Player_Id\n    ),\n    PerBowlerBalls AS (\n      SELECT\n        bbb.Bowler                   AS Player_Id,\n        COUNT(DISTINCT pm.Match_Id)  AS Matches_Played,\n        COUNT(*)                     AS Balls_Bowled,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded,\n        COUNT(wt.Player_Out)         AS Wickets_Taken\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      JOIN Player_Match pm\n        ON  pm.Player_Id  = bbb.Bowler\n        AND pm.Match_Id   = bbb.Match_Id\n      GROUP BY bbb.Bowler\n    )\n    SELECT\n      p.Player_Name                   AS Player,\n      pb.Matches_Played,\n      pi.Innings_Bowled,\n      pb.Balls_Bowled,\n      pb.Runs_Conceded,\n      pb.Wickets_Taken,\n      pi.Best_Bowling_Innings,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Average,\n      CASE \n        WHEN pb.Balls_Bowled = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 6.0 / pb.Balls_Bowled, 2)\n      END                             AS Economy_Rate,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Balls_Bowled * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Strike_Rate,\n      pi.Five_Wicket_Hauls\n    FROM Player p\n    JOIN PerBowlerBalls   pb ON pb.Player_Id   = p.Player_Id\n    JOIN PerBowlerInnings pi ON pi.Player_Id   = p.Player_Id\n    WHERE p.Player_Name = 'Ashish Nehra';\n  "
+    },
+    {
+      "id": "ts-012",
+      "question": "what type of bowler was Brett Lee",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n      SELECT\n        bbb.Bowler           AS Player_Id,\n        bbb.Match_Id,\n        bbb.Innings_No,\n        COUNT(wt.Player_Out) AS Wickets,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      GROUP BY\n        bbb.Bowler,\n        bbb.Match_Id,\n        bbb.Innings_No\n    ),\n    PerBowlerInnings AS (\n      SELECT\n        Player_Id,\n        COUNT(*)                                     AS Innings_Bowled,\n        MAX(Wickets)                                 AS Best_Bowling_Innings,\n        SUM(CASE WHEN Wickets >= 5 THEN 1 ELSE 0 END) AS Five_Wicket_Hauls\n      FROM InningStats\n      GROUP BY Player_Id\n    ),\n    PerBowlerBalls AS (\n      SELECT\n        bbb.Bowler                   AS Player_Id,\n        COUNT(DISTINCT pm.Match_Id)  AS Matches_Played,\n        COUNT(*)                     AS Balls_Bowled,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded,\n        COUNT(wt.Player_Out)         AS Wickets_Taken\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      JOIN Player_Match pm\n        ON  pm.Player_Id  = bbb.Bowler\n        AND pm.Match_Id   = bbb.Match_Id\n      GROUP BY bbb.Bowler\n    )\n    SELECT\n      p.Player_Name                   AS Player,\n      pb.Matches_Played,\n      pi.Innings_Bowled,\n      pb.Balls_Bowled,\n      pb.Runs_Conceded,\n      pb.Wickets_Taken,\n      pi.Best_Bowling_Innings,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Average,\n      CASE \n        WHEN pb.Balls_Bowled = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 6.0 / pb.Balls_Bowled, 2)\n      END                             AS Economy_Rate,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Balls_Bowled * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Strike_Rate,\n      pi.Five_Wicket_Hauls\n    FROM Player p\n    JOIN PerBowlerBalls   pb ON pb.Player_Id   = p.Player_Id\n    JOIN PerBowlerInnings pi ON pi.Player_Id   = p.Player_Id\n    WHERE p.Player_Name = 'Brett Lee';\n  "
+    },
+    {
+      "id": "ts-013",
+      "question": "Summarize bowling stats for Morne Morkel",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n      SELECT\n        bbb.Bowler           AS Player_Id,\n        bbb.Match_Id,\n        bbb.Innings_No,\n        COUNT(wt.Player_Out) AS Wickets,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      GROUP BY\n        bbb.Bowler,\n        bbb.Match_Id,\n        bbb.Innings_No\n    ),\n    PerBowlerInnings AS (\n      SELECT\n        Player_Id,\n        COUNT(*)                                     AS Innings_Bowled,\n        MAX(Wickets)                                 AS Best_Bowling_Innings,\n        SUM(CASE WHEN Wickets >= 5 THEN 1 ELSE 0 END) AS Five_Wicket_Hauls\n      FROM InningStats\n      GROUP BY Player_Id\n    ),\n    PerBowlerBalls AS (\n      SELECT\n        bbb.Bowler                   AS Player_Id,\n        COUNT(DISTINCT pm.Match_Id)  AS Matches_Played,\n        COUNT(*)                     AS Balls_Bowled,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded,\n        COUNT(wt.Player_Out)         AS Wickets_Taken\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      JOIN Player_Match pm\n        ON  pm.Player_Id  = bbb.Bowler\n        AND pm.Match_Id   = bbb.Match_Id\n      GROUP BY bbb.Bowler\n    )\n    SELECT\n      p.Player_Name                   AS Player,\n      pb.Matches_Played,\n      pi.Innings_Bowled,\n      pb.Balls_Bowled,\n      pb.Runs_Conceded,\n      pb.Wickets_Taken,\n      pi.Best_Bowling_Innings,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Average,\n      CASE \n        WHEN pb.Balls_Bowled = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 6.0 / pb.Balls_Bowled, 2)\n      END                             AS Economy_Rate,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Balls_Bowled * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Strike_Rate,\n      pi.Five_Wicket_Hauls\n    FROM Player p\n    JOIN PerBowlerBalls   pb ON pb.Player_Id   = p.Player_Id\n    JOIN PerBowlerInnings pi ON pi.Player_Id   = p.Player_Id\n    WHERE p.Player_Name = 'Morne Morkel';\n  "
+    },
+    {
+      "id": "ts-014",
+      "question": "What type of bowler was Piyush Chawla",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n      SELECT\n        bbb.Bowler           AS Player_Id,\n        bbb.Match_Id,\n        bbb.Innings_No,\n        COUNT(wt.Player_Out) AS Wickets,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      GROUP BY\n        bbb.Bowler,\n        bbb.Match_Id,\n        bbb.Innings_No\n    ),\n    PerBowlerInnings AS (\n      SELECT\n        Player_Id,\n        COUNT(*)                                     AS Innings_Bowled,\n        MAX(Wickets)                                 AS Best_Bowling_Innings,\n        SUM(CASE WHEN Wickets >= 5 THEN 1 ELSE 0 END) AS Five_Wicket_Hauls\n      FROM InningStats\n      GROUP BY Player_Id\n    ),\n    PerBowlerBalls AS (\n      SELECT\n        bbb.Bowler                   AS Player_Id,\n        COUNT(DISTINCT pm.Match_Id)  AS Matches_Played,\n        COUNT(*)                     AS Balls_Bowled,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded,\n        COUNT(wt.Player_Out)         AS Wickets_Taken\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      JOIN Player_Match pm\n        ON  pm.Player_Id  = bbb.Bowler\n        AND pm.Match_Id   = bbb.Match_Id\n      GROUP BY bbb.Bowler\n    )\n    SELECT\n      p.Player_Name                   AS Player,\n      pb.Matches_Played,\n      pi.Innings_Bowled,\n      pb.Balls_Bowled,\n      pb.Runs_Conceded,\n      pb.Wickets_Taken,\n      pi.Best_Bowling_Innings,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Average,\n      CASE \n        WHEN pb.Balls_Bowled = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 6.0 / pb.Balls_Bowled, 2)\n      END                             AS Economy_Rate,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Balls_Bowled * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Strike_Rate,\n      pi.Five_Wicket_Hauls\n    FROM Player p\n    JOIN PerBowlerBalls   pb ON pb.Player_Id   = p.Player_Id\n    JOIN PerBowlerInnings pi ON pi.Player_Id   = p.Player_Id\n    WHERE p.Player_Name = 'Piyush Chawla';\n  "
+    },
+    {
+      "id": "ts-015",
+      "question": "Tell me about bowler Munaf Patel",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n      SELECT\n        bbb.Bowler           AS Player_Id,\n        bbb.Match_Id,\n        bbb.Innings_No,\n        COUNT(wt.Player_Out) AS Wickets,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      GROUP BY\n        bbb.Bowler,\n        bbb.Match_Id,\n        bbb.Innings_No\n    ),\n    PerBowlerInnings AS (\n      SELECT\n        Player_Id,\n        COUNT(*)                                     AS Innings_Bowled,\n        MAX(Wickets)                                 AS Best_Bowling_Innings,\n        SUM(CASE WHEN Wickets >= 5 THEN 1 ELSE 0 END) AS Five_Wicket_Hauls\n      FROM InningStats\n      GROUP BY Player_Id\n    ),\n    PerBowlerBalls AS (\n      SELECT\n        bbb.Bowler                   AS Player_Id,\n        COUNT(DISTINCT pm.Match_Id)  AS Matches_Played,\n        COUNT(*)                     AS Balls_Bowled,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded,\n        COUNT(wt.Player_Out)         AS Wickets_Taken\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      JOIN Player_Match pm\n        ON  pm.Player_Id  = bbb.Bowler\n        AND pm.Match_Id   = bbb.Match_Id\n      GROUP BY bbb.Bowler\n    )\n    SELECT\n      p.Player_Name                   AS Player,\n      pb.Matches_Played,\n      pi.Innings_Bowled,\n      pb.Balls_Bowled,\n      pb.Runs_Conceded,\n      pb.Wickets_Taken,\n      pi.Best_Bowling_Innings,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Average,\n      CASE \n        WHEN pb.Balls_Bowled = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 6.0 / pb.Balls_Bowled, 2)\n      END                             AS Economy_Rate,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Balls_Bowled * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Strike_Rate,\n      pi.Five_Wicket_Hauls\n    FROM Player p\n    JOIN PerBowlerBalls   pb ON pb.Player_Id   = p.Player_Id\n    JOIN PerBowlerInnings pi ON pi.Player_Id   = p.Player_Id\n    WHERE p.Player_Name = 'Munaf Patel';\n  "
+    },
+    {
+      "id": "ts-016",
+      "question": "tell me about Lasith Malinga the bowler",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ],
+      "sql": "\n    WITH\n    InningStats AS (\n      SELECT\n        bbb.Bowler           AS Player_Id,\n        bbb.Match_Id,\n        bbb.Innings_No,\n        COUNT(wt.Player_Out) AS Wickets,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      GROUP BY\n        bbb.Bowler,\n        bbb.Match_Id,\n        bbb.Innings_No\n    ),\n    PerBowlerInnings AS (\n      SELECT\n        Player_Id,\n        COUNT(*)                                     AS Innings_Bowled,\n        MAX(Wickets)                                 AS Best_Bowling_Innings,\n        SUM(CASE WHEN Wickets >= 5 THEN 1 ELSE 0 END) AS Five_Wicket_Hauls\n      FROM InningStats\n      GROUP BY Player_Id\n    ),\n    PerBowlerBalls AS (\n      SELECT\n        bbb.Bowler                   AS Player_Id,\n        COUNT(DISTINCT pm.Match_Id)  AS Matches_Played,\n        COUNT(*)                     AS Balls_Bowled,\n        SUM(COALESCE(bs.Runs_Scored,0)) AS Runs_Conceded,\n        COUNT(wt.Player_Out)         AS Wickets_Taken\n      FROM Ball_by_Ball bbb\n      LEFT JOIN Batsman_Scored bs\n        ON  bs.Match_Id   = bbb.Match_Id\n        AND bs.Over_Id    = bbb.Over_Id\n        AND bs.Ball_Id    = bbb.Ball_Id\n        AND bs.Innings_No = bbb.Innings_No\n      LEFT JOIN Wicket_Taken wt\n        ON  wt.Match_Id   = bbb.Match_Id\n        AND wt.Over_Id    = bbb.Over_Id\n        AND wt.Ball_Id    = bbb.Ball_Id\n        AND wt.Innings_No = bbb.Innings_No\n      JOIN Player_Match pm\n        ON  pm.Player_Id  = bbb.Bowler\n        AND pm.Match_Id   = bbb.Match_Id\n      GROUP BY bbb.Bowler\n    )\n    SELECT\n      p.Player_Name                   AS Player,\n      pb.Matches_Played,\n      pi.Innings_Bowled,\n      pb.Balls_Bowled,\n      pb.Runs_Conceded,\n      pb.Wickets_Taken,\n      pi.Best_Bowling_Innings,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Average,\n      CASE \n        WHEN pb.Balls_Bowled = 0 THEN NULL\n        ELSE ROUND(pb.Runs_Conceded * 6.0 / pb.Balls_Bowled, 2)\n      END                             AS Economy_Rate,\n      CASE \n        WHEN pb.Wickets_Taken = 0 THEN NULL\n        ELSE ROUND(pb.Balls_Bowled * 1.0 / pb.Wickets_Taken, 2)\n      END                             AS Bowling_Strike_Rate,\n      pi.Five_Wicket_Hauls\n    FROM Player p\n    JOIN PerBowlerBalls   pb ON pb.Player_Id   = p.Player_Id\n    JOIN PerBowlerInnings pi ON pi.Player_Id   = p.Player_Id\n    WHERE p.Player_Name = 'Lasith Malinga';\n  "
+    },
+    {
+      "id": "ts-017",
+      "question": "Bowlers who have bowled most deliveries",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ],
+      "sql": "SELECT Player_Name,c.Country_Name,d.Bowling_skill,count(*) as Deliveries\n       FROM Ball_by_Ball a\n       join Player b\n       on a.Bowler==b.Player_Id\n       join Country c\n       on b.Country_Name==c.Country_Id\n       join Bowling_Style d\n       on b.Bowling_skill==d.Bowling_Id\n       group by Bowler\n       order by Deliveries desc;"
+    },
+    {
+      "id": "ts-018",
+      "question": "No of 5-wicket hauls by bowlers in an IPL ",
+      "tables": [
+        "Wicket_Taken",
+        "Ball_by_Ball",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ],
+      "sql": "select Player_Name,Country_Name,Bowling_skill,\n        count(*) as hauls\n        from (select Player_Id,Player_Name,Country_Name,Bowling_skill,\n              count(Kind_Out) as Wickets\n              from Wicket_Taken a\n              join Ball_by_Ball b\n              on a.Match_Id=b.Match_Id \n              and a.Innings_No=b.Innings_No\n              and a.Over_Id=b.Over_Id \n              and a.Ball_Id=b.Ball_Id\n              join (select Player_Id,Player_Name,b.Country_Name, c.Bowling_skill\n                    from Player a\n                    join Country b\n                    on a.Country_Name=b.Country_Id\n                    join Bowling_Style c\n                    on a.Bowling_skill=c.Bowling_Id) c\n             on b.Bowler=c.Player_Id\n             where Kind_Out in (1,2,4,6,7,8)\n             group by c.Player_Id,a.Match_Id\n             having Wickets >=5)\n             group by Player_Id\n             order by hauls desc; "
+    },
+    {
+      "id": "ts-019",
+      "question": "Highest run score by a batsman in an IPL match",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ],
+      "sql": "\n                select Player_Name,Country_Name,runs as highest_score,balls,\n        dots,fours,sixes\n        from(select Striker,sum(Runs_Scored) as runs, count(Runs_Scored) as balls,\n             sum(case when Runs_Scored==0 then 1 else 0 end) as dots,\n             sum(case when Runs_Scored==4 then 1 else 0 end) as fours,\n             sum(case when Runs_Scored==6 then 1 else 0 end) as sixes\n             from Ball_by_Ball a\n             join Batsman_Scored b\n             on a.Match_Id=b.Match_Id \n             and a.Innings_No=b.Innings_No\n             and a.Over_Id=b.Over_Id \n             and a.Ball_Id=b.Ball_Id\n             group by Striker,a.Match_Id) a\n        join (select Player_Id,Player_Name,b.Country_Name, c.Batting_hand\n             from Player a\n             join Country b\n             on a.Country_Name=b.Country_Id\n             join Batting_Style c\n             on a.Batting_hand=c.Batting_Id) b\n        on a.Striker=b.Player_Id\n        order by highest_score desc; "
+    },
+    {
+      "id": "ts-020",
+      "question": "Number of fifties and centruies by a batsman in an IPL",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ],
+      "sql": "\n                select Player_Name,Country_Name,\n        sum(case when runs>=50 and runs<100 then 1 else 0 end) as fifties,\n        sum(case when runs>=100 then 1 else 0 end) as centuries,\n        max(runs) as highest_score\n        from(select Striker,sum(Runs_Scored) as runs\n             from Ball_by_Ball a\n             join Batsman_Scored b\n             on a.Match_Id=b.Match_Id \n             and a.Innings_No=b.Innings_No\n             and a.Over_Id=b.Over_Id \n             and a.Ball_Id=b.Ball_Id\n             group by Striker,a.Match_Id\n             having runs>=50) a\n        join (select Player_Id,Player_Name,b.Country_Name, c.Batting_hand\n             from Player a\n             join Country b\n             on a.Country_Name=b.Country_Id\n             join Batting_Style c\n             on a.Batting_hand=c.Batting_Id) b\n        on a.Striker=b.Player_Id\n        group by Player_Id\n        order by fifties+centuries desc; "
+    },
+    {
+      "id": "ts-021",
+      "question": "Best Teams in IPL",
+      "tables": [
+        "Match",
+        "Team",
+        "Season"
+      ],
+      "sql": "select Team_Name as Team,\n        a.matches+b.matches as Matches,c.Wins,\n        round(round(Wins,2)/round(a.matches+b.matches,2),2) as Win_perc,\n        Defending_perc,Chasing_perc\n        from( select Team_1,\n              count(*) as matches\n              from Match\n              group by Team_1) a\n        join( select Team_2,\n              count(*) as matches\n              from Match\n              group by Team_2) b\n        on a.Team_1=b.Team_2\n        join (select Match_Winner,\n              count(*) as Wins\n              from Match\n              where Match_Winner is not null\n              group by Match_Winner) c\n        on a.Team_1=c.Match_Winner\n        join( select \n              case when Toss_Winner=Team_1 and Toss_Decide=2 then Team_1\n                   when Toss_Winner=Team_1 and Toss_Decide=1 then Team_2\n                   when Toss_Winner=Team_2 and Toss_Decide=2 then Team_2\n                   else Team_1 end as franchise,\n              round(round(sum(case when Win_Type==1 then 1 else 0 end),2)/round(count(Match_Id),2),2) as Defending_perc\n              from Match \n              where Outcome_type=1 \n              group by franchise) d\n        on a.Team_1=d.franchise\n        join( select \n              case when Toss_Winner=Team_1 and Toss_Decide=2 then Team_2\n                   when Toss_Winner=Team_1 and Toss_Decide=1 then Team_1\n                   when Toss_Winner=Team_2 and Toss_Decide=2 then Team_1\n                   else Team_2 end as franchise,\n              round(round(sum(case when Win_Type==2 then 1 else 0 end),2)/round(count(Match_Id),2),2) as Chasing_perc\n              from Match \n              where Outcome_type=1\n              group by franchise) e\n        on a.Team_1=e.franchise\n        join Team f\n        on a.Team_1=f.Team_Id\n        order by Win_perc desc,Chasing_perc desc,Defending_perc desc; "
+    },
+    {
+      "id": "ts-022",
+      "question": "IPL Season's Best PLayers",
+      "tables": [
+        "Season",
+        "Player"
+      ],
+      "sql": "\n               select Season_Year,\n        b.Player_Name as Man_of_Season,\n        c.Player_Name as Top_Scorer,\n        d.Player_Name as Top_Wicket_Tacker\n        from Season a\n        join Player b\n        on a.Man_of_the_Series=b.Player_Id\n        join Player c\n        on a.Orange_Cap=c.Player_Id\n        join Player d\n        on a.Purple_Cap=d.Player_Id; "
+    },
+    {
+      "id": "ts-023",
+      "question": " IPL Season's Winners,Runners Up, Win Type",
+      "tables": [
+        "Match",
+        "Season",
+        "Team"
+      ],
+      "sql": "\n               select Season_Year,c.Team_Name as Winner,d.Team_Name as Runner_Up\n        from( select Season_Id,\n              case when Team_1=Match_Winner then Team_1 \n              else Team_2 end as first,\n              case when Team_1!=Match_Winner then Team_1 \n              else Team_2 end as second\n              from (select Season_Id,Team_1,Team_2,Match_Winner\n                    from Match\n                    group by Season_Id\n                    having Match_Id=max(Match_Id))) a\n        join Season b\n        on a.Season_Id=b.Season_Id\n        join Team c\n        on a.first=c.Team_Id\n        join Team d\n        on a.second=d.Team_Id;"
+    },
+    {
+      "id": "ts-024",
+      "question": "Given the following input: Chennai Super Kings  vs Mumbai Indians, first determine whether Chennai Super Kings and Mumbai Indians are teams or individual players. I want complete statistical analysis of Chennai Super Kings and Mumbai Indians for the role of team vs team if both are teams, head to head analysis.",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Match",
+        "Team"
+      ],
+      "sql": "\n               WITH InningScores AS (\n  -- Compute total runs scored by each team in each match\n  SELECT\n    b.Match_Id,\n    b.Team_Batting AS Team_Id,\n    SUM(bs.Runs_Scored) + COALESCE(SUM(er.Extra_Runs), 0) AS Total_Runs\n  FROM Ball_by_Ball b\n  LEFT JOIN Batsman_Scored bs\n    ON bs.Match_Id = b.Match_Id\n    AND bs.Over_Id = b.Over_Id\n    AND bs.Ball_Id = b.Ball_Id\n    AND bs.Innings_No = b.Innings_No\n  LEFT JOIN Extra_Runs er\n    ON er.Match_Id = b.Match_Id\n    AND er.Over_Id = b.Over_Id\n    AND er.Ball_Id = b.Ball_Id\n    AND er.Innings_No = b.Innings_No\n  GROUP BY b.Match_Id, b.Team_Batting\n)\n\nSELECT\n  mi.Team_Name AS Team_A,\n  csk.Team_Name AS Team_B,\n  COUNT(*) AS Matches_Played,\n  -- Head-to-head wins\n  SUM(CASE WHEN m.Match_Winner = mi.Team_Id THEN 1 ELSE 0 END) AS Team_A_Wins,\n  SUM(CASE WHEN m.Match_Winner = csk.Team_Id THEN 1 ELSE 0 END) AS Team_B_Wins,\n  -- Head-to-head average scores\n  ROUND(AVG(s_a.Total_Runs), 1) AS Team_A_Avg_Score,\n  ROUND(AVG(s_b.Total_Runs), 1) AS Team_B_Avg_Score\nFROM Match m\n  -- Load the two teams once each by name\n  JOIN Team mi ON mi.Team_Name = 'Mumbai Indians'\n  JOIN Team csk ON csk.Team_Name = 'Chennai Super Kings'\n\n  -- Link in the per-match totals\n  LEFT JOIN InningScores s_a\n    ON s_a.Match_Id = m.Match_Id\n    AND s_a.Team_Id = mi.Team_Id\n  LEFT JOIN InningScores s_b\n    ON s_b.Match_Id = m.Match_Id\n    AND s_b.Team_Id = csk.Team_Id\n\nWHERE \n  -- Only matches between the two teams, in either order\n  (m.Team_1 = mi.Team_Id AND m.Team_2 = csk.Team_Id)\n  OR\n  (m.Team_1 = csk.Team_Id AND m.Team_2 = mi.Team_Id)\n"
+    },
+    {
+      "id": "ts-025",
+      "question": " Given the following input: Royal Challengers Banglore  vs Kolkata Knight Riders , first determine whether Royal Challengers Banglore  and Kolkata Knight Riders are teams or individual players. I want complete statistical analysis of Royal Challengers Banglore  and Kolkata Knight Riders  for the role of team vs team if both are teams, head to head analysis.",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Match",
+        "Team"
+      ],
+      "sql": "\n               WITH InningScores AS (\n  -- Compute total runs scored by each team in each match\n  SELECT\n    b.Match_Id,\n    b.Team_Batting AS Team_Id,\n    SUM(bs.Runs_Scored) + COALESCE(SUM(er.Extra_Runs), 0) AS Total_Runs\n  FROM Ball_by_Ball b\n  LEFT JOIN Batsman_Scored bs\n    ON bs.Match_Id = b.Match_Id\n    AND bs.Over_Id = b.Over_Id\n    AND bs.Ball_Id = b.Ball_Id\n    AND bs.Innings_No = b.Innings_No\n  LEFT JOIN Extra_Runs er\n    ON er.Match_Id = b.Match_Id\n    AND er.Over_Id = b.Over_Id\n    AND er.Ball_Id = b.Ball_Id\n    AND er.Innings_No = b.Innings_No\n  GROUP BY b.Match_Id, b.Team_Batting\n)\n\nSELECT\n  mi.Team_Name AS Team_A,\n  csk.Team_Name AS Team_B,\n  COUNT(*) AS Matches_Played,\n  -- Head-to-head wins\n  SUM(CASE WHEN m.Match_Winner = mi.Team_Id THEN 1 ELSE 0 END) AS Team_A_Wins,\n  SUM(CASE WHEN m.Match_Winner = csk.Team_Id THEN 1 ELSE 0 END) AS Team_B_Wins,\n  -- Head-to-head average scores\n  ROUND(AVG(s_a.Total_Runs), 1) AS Team_A_Avg_Score,\n  ROUND(AVG(s_b.Total_Runs), 1) AS Team_B_Avg_Score\nFROM Match m\n  -- Load the two teams once each by name\n  JOIN Team mi ON mi.Team_Name = 'Kolkata Knight Riders'\n  JOIN Team csk ON csk.Team_Name = 'Royal Challengers Bangalore'\n\n  -- Link in the per-match totals\n  LEFT JOIN InningScores s_a\n    ON s_a.Match_Id = m.Match_Id\n    AND s_a.Team_Id = mi.Team_Id\n  LEFT JOIN InningScores s_b\n    ON s_b.Match_Id = m.Match_Id\n    AND s_b.Team_Id = csk.Team_Id\n\nWHERE \n  -- Only matches between the two teams, in either order\n  (m.Team_1 = mi.Team_Id AND m.Team_2 = csk.Team_Id)\n  OR\n  (m.Team_1 = csk.Team_Id AND m.Team_2 = mi.Team_Id)\n"
+    },
+    {
+      "id": "ts-026",
+      "question": " Given the following input: Kings XI Punjab  vs Rajasthan Royals, first determine whether Kings XI Punjab and Rajasthan Royals are teams or individual players. I want complete statistical analysis of Kings XI Punjab and Rajasthan Royals  for the role of team vs team if both are teams, head to head analysis.",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Match",
+        "Team"
+      ],
+      "sql": "\n               WITH InningScores AS (\n  -- Compute total runs scored by each team in each match\n  SELECT\n    b.Match_Id,\n    b.Team_Batting AS Team_Id,\n    SUM(bs.Runs_Scored) + COALESCE(SUM(er.Extra_Runs), 0) AS Total_Runs\n  FROM Ball_by_Ball b\n  LEFT JOIN Batsman_Scored bs\n    ON bs.Match_Id = b.Match_Id\n    AND bs.Over_Id = b.Over_Id\n    AND bs.Ball_Id = b.Ball_Id\n    AND bs.Innings_No = b.Innings_No\n  LEFT JOIN Extra_Runs er\n    ON er.Match_Id = b.Match_Id\n    AND er.Over_Id = b.Over_Id\n    AND er.Ball_Id = b.Ball_Id\n    AND er.Innings_No = b.Innings_No\n  GROUP BY b.Match_Id, b.Team_Batting\n)\n\nSELECT\n  mi.Team_Name AS Team_A,\n  csk.Team_Name AS Team_B,\n  COUNT(*) AS Matches_Played,\n  -- Head-to-head wins\n  SUM(CASE WHEN m.Match_Winner = mi.Team_Id THEN 1 ELSE 0 END) AS Team_A_Wins,\n  SUM(CASE WHEN m.Match_Winner = csk.Team_Id THEN 1 ELSE 0 END) AS Team_B_Wins,\n  -- Head-to-head average scores\n  ROUND(AVG(s_a.Total_Runs), 1) AS Team_A_Avg_Score,\n  ROUND(AVG(s_b.Total_Runs), 1) AS Team_B_Avg_Score\nFROM Match m\n  -- Load the two teams once each by name\n  JOIN Team mi ON mi.Team_Name = 'Kings XI Punjab'\n  JOIN Team csk ON csk.Team_Name = 'Rajasthan Royals'\n\n  -- Link in the per-match totals\n  LEFT JOIN InningScores s_a\n    ON s_a.Match_Id = m.Match_Id\n    AND s_a.Team_Id = mi.Team_Id\n  LEFT JOIN InningScores s_b\n    ON s_b.Match_Id = m.Match_Id\n    AND s_b.Team_Id = csk.Team_Id\n\nWHERE \n  -- Only matches between the two teams, in either order\n  (m.Team_1 = mi.Team_Id AND m.Team_2 = csk.Team_Id)\n  OR\n  (m.Team_1 = csk.Team_Id AND m.Team_2 = mi.Team_Id)\n"
+    },
+    {
+      "id": "ts-027",
+      "question": "Given the following input: Delhi Daredevils  vs Sunrisers Hyderabad, first determine whether Delhi Daredevils and Sunrisers Hyderabad are teams or individual players. I want complete statistical analysis of Delhi Daredevils and Sunrisers Hyderabad for the role of team vs team if both are teams, head to head analysis.",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Match",
+        "Team"
+      ],
+      "sql": "\n               WITH InningScores AS (\n  -- Compute total runs scored by each team in each match\n  SELECT\n    b.Match_Id,\n    b.Team_Batting AS Team_Id,\n    SUM(bs.Runs_Scored) + COALESCE(SUM(er.Extra_Runs), 0) AS Total_Runs\n  FROM Ball_by_Ball b\n  LEFT JOIN Batsman_Scored bs\n    ON bs.Match_Id = b.Match_Id\n    AND bs.Over_Id = b.Over_Id\n    AND bs.Ball_Id = b.Ball_Id\n    AND bs.Innings_No = b.Innings_No\n  LEFT JOIN Extra_Runs er\n    ON er.Match_Id = b.Match_Id\n    AND er.Over_Id = b.Over_Id\n    AND er.Ball_Id = b.Ball_Id\n    AND er.Innings_No = b.Innings_No\n  GROUP BY b.Match_Id, b.Team_Batting\n)\n\nSELECT\n  mi.Team_Name AS Team_A,\n  csk.Team_Name AS Team_B,\n  COUNT(*) AS Matches_Played,\n  -- Head-to-head wins\n  SUM(CASE WHEN m.Match_Winner = mi.Team_Id THEN 1 ELSE 0 END) AS Team_A_Wins,\n  SUM(CASE WHEN m.Match_Winner = csk.Team_Id THEN 1 ELSE 0 END) AS Team_B_Wins,\n  -- Head-to-head average scores\n  ROUND(AVG(s_a.Total_Runs), 1) AS Team_A_Avg_Score,\n  ROUND(AVG(s_b.Total_Runs), 1) AS Team_B_Avg_Score\nFROM Match m\n  -- Load the two teams once each by name\n  JOIN Team mi ON mi.Team_Name = 'Delhi Daredevils'\n  JOIN Team csk ON csk.Team_Name = 'Sunrisers Hyderabad'\n\n  -- Link in the per-match totals\n  LEFT JOIN InningScores s_a\n    ON s_a.Match_Id = m.Match_Id\n    AND s_a.Team_Id = mi.Team_Id\n  LEFT JOIN InningScores s_b\n    ON s_b.Match_Id = m.Match_Id\n    AND s_b.Team_Id = csk.Team_Id\n\nWHERE \n  -- Only matches between the two teams, in either order\n  (m.Team_1 = mi.Team_Id AND m.Team_2 = csk.Team_Id)\n  OR\n  (m.Team_1 = csk.Team_Id AND m.Team_2 = mi.Team_Id)\n"
+    },
+    {
+      "id": "ts-028",
+      "question": " Given the following input: Gujarat Lions  vs Rising Pune Supergiants, first determine whether Gujarat Lions and Rising Pune Supergiants are teams or individual players. I want complete statistical analysis of Gujarat Lions and Rising Pune Supergiants for the role of team vs team if both are teams, head to head analysis.",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Match",
+        "Team"
+      ],
+      "sql": "\n               WITH InningScores AS (\n  -- Compute total runs scored by each team in each match\n  SELECT\n    b.Match_Id,\n    b.Team_Batting AS Team_Id,\n    SUM(bs.Runs_Scored) + COALESCE(SUM(er.Extra_Runs), 0) AS Total_Runs\n  FROM Ball_by_Ball b\n  LEFT JOIN Batsman_Scored bs\n    ON bs.Match_Id = b.Match_Id\n    AND bs.Over_Id = b.Over_Id\n    AND bs.Ball_Id = b.Ball_Id\n    AND bs.Innings_No = b.Innings_No\n  LEFT JOIN Extra_Runs er\n    ON er.Match_Id = b.Match_Id\n    AND er.Over_Id = b.Over_Id\n    AND er.Ball_Id = b.Ball_Id\n    AND er.Innings_No = b.Innings_No\n  GROUP BY b.Match_Id, b.Team_Batting\n)\n\nSELECT\n  mi.Team_Name AS Team_A,\n  csk.Team_Name AS Team_B,\n  COUNT(*) AS Matches_Played,\n  -- Head-to-head wins\n  SUM(CASE WHEN m.Match_Winner = mi.Team_Id THEN 1 ELSE 0 END) AS Team_A_Wins,\n  SUM(CASE WHEN m.Match_Winner = csk.Team_Id THEN 1 ELSE 0 END) AS Team_B_Wins,\n  -- Head-to-head average scores\n  ROUND(AVG(s_a.Total_Runs), 1) AS Team_A_Avg_Score,\n  ROUND(AVG(s_b.Total_Runs), 1) AS Team_B_Avg_Score\nFROM Match m\n  -- Load the two teams once each by name\n  JOIN Team mi ON mi.Team_Name = 'Gujarat Lions'\n  JOIN Team csk ON csk.Team_Name = 'Rising Pune Supergiants'\n\n  -- Link in the per-match totals\n  LEFT JOIN InningScores s_a\n    ON s_a.Match_Id = m.Match_Id\n    AND s_a.Team_Id = mi.Team_Id\n  LEFT JOIN InningScores s_b\n    ON s_b.Match_Id = m.Match_Id\n    AND s_b.Team_Id = csk.Team_Id\n\nWHERE \n  -- Only matches between the two teams, in either order\n  (m.Team_1 = mi.Team_Id AND m.Team_2 = csk.Team_Id)\n  OR\n  (m.Team_1 = csk.Team_Id AND m.Team_2 = mi.Team_Id)\n"
+    },
+    {
+      "id": "ts-029",
+      "question": "Given the following input: Sourav Ganguly vs Brett Lee, first determine whether Sourav Ganguly are Brett Lee teams or individual players. I want complete statistical analysis of Sourav Ganguly and Brett Lee for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ],
+      "sql": "\n              SELECT\n    batsman.Player_Name AS Batsman,\n    bowler.Player_Name AS Bowler,\n    COUNT(*) AS Balls_Faced,\n    COALESCE(SUM(bs.Runs_Scored), 0) AS Runs_Scored,\n    COUNT(DISTINCT wt.Match_Id || '-' || wt.Over_Id || '-' || wt.Ball_Id) AS Times_Out\nFROM Ball_by_Ball b\nJOIN Player batsman ON b.Striker = batsman.Player_Id\nJOIN Player bowler ON b.Bowler = bowler.Player_Id\nLEFT JOIN Batsman_Scored bs ON \n    bs.Match_Id = b.Match_Id AND \n    bs.Over_Id = b.Over_Id AND \n    bs.Ball_Id = b.Ball_Id AND\n    bs.Innings_No = b.Innings_No\nLEFT JOIN Wicket_Taken wt ON \n    wt.Match_Id = b.Match_Id AND \n    wt.Over_Id = b.Over_Id AND \n    wt.Ball_Id = b.Ball_Id AND\n    wt.Player_Out = b.Striker AND \n    wt.Kind_Out != 'run out'\nWHERE\n    batsman.Player_Name = 'Sourav Ganguly' AND\n    bowler.Player_Name = 'Brett Lee'\nGROUP BY batsman.Player_Name, bowler.Player_Name;"
+    },
+    {
+      "id": "ts-030",
+      "question": "Given the following input: Rahul Dravid vs Mark Boucher, first determine whether Rahul Dravid are Mark Boucher teams or individual players. I want complete statistical analysis of Rahul Dravid and Mark Boucher for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ],
+      "sql": "\n              SELECT\n    batsman.Player_Name AS Batsman,\n    bowler.Player_Name AS Bowler,\n    COUNT(*) AS Balls_Faced,\n    COALESCE(SUM(bs.Runs_Scored), 0) AS Runs_Scored,\n    COUNT(DISTINCT wt.Match_Id || '-' || wt.Over_Id || '-' || wt.Ball_Id) AS Times_Out\nFROM Ball_by_Ball b\nJOIN Player batsman ON b.Striker = batsman.Player_Id\nJOIN Player bowler ON b.Bowler = bowler.Player_Id\nLEFT JOIN Batsman_Scored bs ON \n    bs.Match_Id = b.Match_Id AND \n    bs.Over_Id = b.Over_Id AND \n    bs.Ball_Id = b.Ball_Id AND\n    bs.Innings_No = b.Innings_No\nLEFT JOIN Wicket_Taken wt ON \n    wt.Match_Id = b.Match_Id AND \n    wt.Over_Id = b.Over_Id AND \n    wt.Ball_Id = b.Ball_Id AND\n    wt.Player_Out = b.Striker AND \n    wt.Kind_Out != 'run out'\nWHERE\n    batsman.Player_Name = 'Rahul Dravid' AND\n    bowler.Player_Name = 'Mark Boucher'\nGROUP BY batsman.Player_Name, bowler.Player_Name;"
+    },
+    {
+      "id": "ts-031",
+      "question": "Given the following input: Sachin Tendulkar vs Sunil Narine, first determine whether Sachin Tendulkar are Sunil Narine teams or individual players. I want complete statistical analysis of Sachin Tendulkar and Sunil Narine for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ],
+      "sql": "\n                    SELECT\n    batsman.Player_Name AS Batsman,\n    bowler.Player_Name AS Bowler,\n    COUNT(*) AS Balls_Faced,\n    COALESCE(SUM(bs.Runs_Scored), 0) AS Runs_Scored,\n    COUNT(DISTINCT wt.Match_Id || '-' || wt.Over_Id || '-' || wt.Ball_Id) AS Times_Out\nFROM Ball_by_Ball b\nJOIN Player batsman ON b.Striker = batsman.Player_Id\nJOIN Player bowler ON b.Bowler = bowler.Player_Id\nLEFT JOIN Batsman_Scored bs ON \n    bs.Match_Id = b.Match_Id AND \n    bs.Over_Id = b.Over_Id AND \n    bs.Ball_Id = b.Ball_Id AND\n    bs.Innings_No = b.Innings_No\nLEFT JOIN Wicket_Taken wt ON \n    wt.Match_Id = b.Match_Id AND \n    wt.Over_Id = b.Over_Id AND \n    wt.Ball_Id = b.Ball_Id AND\n    wt.Player_Out = b.Striker AND \n    wt.Kind_Out != 'run out'\nWHERE\n    batsman.Player_Name = 'Sachin Tendulkar' AND\n    bowler.Player_Name = 'Sunil Narine'\nGROUP BY batsman.Player_Name, bowler.Player_Name;"
+    },
+    {
+      "id": "ts-032",
+      "question": "Given the following input: Virat Kohli vs Jasprit Bumrah, first determine whether Virat Kohli are Jasprit Bumrah teams or individual players. I want complete statistical analysis of Virat Kohli and Jasprit Bumrah for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ],
+      "sql": "\n              SELECT\n    batsman.Player_Name AS Batsman,\n    bowler.Player_Name AS Bowler,\n    COUNT(*) AS Balls_Faced,\n    COALESCE(SUM(bs.Runs_Scored), 0) AS Runs_Scored,\n    COUNT(DISTINCT wt.Match_Id || '-' || wt.Over_Id || '-' || wt.Ball_Id) AS Times_Out\nFROM Ball_by_Ball b\nJOIN Player batsman ON b.Striker = batsman.Player_Id\nJOIN Player bowler ON b.Bowler = bowler.Player_Id\nLEFT JOIN Batsman_Scored bs ON \n    bs.Match_Id = b.Match_Id AND \n    bs.Over_Id = b.Over_Id AND \n    bs.Ball_Id = b.Ball_Id AND\n    bs.Innings_No = b.Innings_No\nLEFT JOIN Wicket_Taken wt ON \n    wt.Match_Id = b.Match_Id AND \n    wt.Over_Id = b.Over_Id AND \n    wt.Ball_Id = b.Ball_Id AND\n    wt.Player_Out = b.Striker AND \n    wt.Kind_Out != 'run out'\nWHERE\n    batsman.Player_Name = 'Virat Kohli' AND\n    bowler.Player_Name = 'Jasprit Bumrah'\nGROUP BY batsman.Player_Name, bowler.Player_Name;"
+    },
+    {
+      "id": "ts-033",
+      "question": "Given the following input: Rohit Sharma vs Morne Morkel, first determine whether Rohit Sharma are Morne Morkelteams or individual players. I want complete statistical analysis of Rohit Sharma and Morne Morkel for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ],
+      "sql": "\n                           SELECT\n    batsman.Player_Name AS Batsman,\n    bowler.Player_Name AS Bowler,\n    COUNT(*) AS Balls_Faced,\n    COALESCE(SUM(bs.Runs_Scored), 0) AS Runs_Scored,\n    COUNT(DISTINCT wt.Match_Id || '-' || wt.Over_Id || '-' || wt.Ball_Id) AS Times_Out\nFROM Ball_by_Ball b\nJOIN Player batsman ON b.Striker = batsman.Player_Id\nJOIN Player bowler ON b.Bowler = bowler.Player_Id\nLEFT JOIN Batsman_Scored bs ON \n    bs.Match_Id = b.Match_Id AND \n    bs.Over_Id = b.Over_Id AND \n    bs.Ball_Id = b.Ball_Id AND\n    bs.Innings_No = b.Innings_No\nLEFT JOIN Wicket_Taken wt ON \n    wt.Match_Id = b.Match_Id AND \n    wt.Over_Id = b.Over_Id AND \n    wt.Ball_Id = b.Ball_Id AND\n    wt.Player_Out = b.Striker AND \n    wt.Kind_Out != 'run out'\nWHERE\n    batsman.Player_Name = 'Rohit Sharma' AND\n    bowler.Player_Name = 'Morne Morkel'\nGROUP BY batsman.Player_Name, bowler.Player_Name;"
+    },
+    {
+      "id": "ts-034",
+      "question": "Given the following input:Jacques Kallis vs Ravichandran Ashwin, first determine whether Jacques Kallis are Ravichandran Ashwin teams or individual players. I want complete statistical analysis ofJacques Kallis and Ravichandran Ashwin for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ],
+      "sql": "\n          \n              SELECT\n    batsman.Player_Name AS Batsman,\n    bowler.Player_Name AS Bowler,\n    COUNT(*) AS Balls_Faced,\n    COALESCE(SUM(bs.Runs_Scored), 0) AS Runs_Scored,\n    COUNT(DISTINCT wt.Match_Id || '-' || wt.Over_Id || '-' || wt.Ball_Id) AS Times_Out\nFROM Ball_by_Ball b\nJOIN Player batsman ON b.Striker = batsman.Player_Id\nJOIN Player bowler ON b.Bowler = bowler.Player_Id\nLEFT JOIN Batsman_Scored bs ON \n    bs.Match_Id = b.Match_Id AND \n    bs.Over_Id = b.Over_Id AND \n    bs.Ball_Id = b.Ball_Id AND\n    bs.Innings_No = b.Innings_No\nLEFT JOIN Wicket_Taken wt ON \n    wt.Match_Id = b.Match_Id AND \n    wt.Over_Id = b.Over_Id AND \n    wt.Ball_Id = b.Ball_Id AND\n    wt.Player_Out = b.Striker AND \n    wt.Kind_Out != 'run out'\nWHERE\n    batsman.Player_Name = 'Jacques Kallis' AND\n    bowler.Player_Name = 'Ravichandran Ashwin'\nGROUP BY batsman.Player_Name, bowler.Player_Name;"
+    },
+    {
+      "id": "ts-035",
+      "question": "Highest Wicket takers in IPL (Runout, Retired hurt and Obstructing field are not counted as bowlers wicket)",
+      "tables": [
+        "Wicket_Taken",
+        "Ball_by_Ball",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ],
+      "sql": " select Player_Name,count(Kind_Out) as Wickets,\n        sum(case when Kind_Out==1 then 1 else 0 end) as caught,\n        sum(case when Kind_Out==2 then 1 else 0 end) as bowled,\n        sum(case when Kind_Out==4 then 1 else 0 end) as lbw,\n        sum(case when Kind_Out==6 then 1 else 0 end) as stumped\n        from Wicket_Taken a\n        join Ball_by_Ball b\n        on a.Match_Id=b.Match_Id \n        and a.Innings_No=b.Innings_No\n        and a.Over_Id=b.Over_Id \n        and a.Ball_Id=b.Ball_Id\n        join (select Player_Id,Player_Name,b.Country_Name, c.Bowling_skill\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id\n              join Bowling_Style c\n              on a.Bowling_skill=c.Bowling_Id) c\n        on b.Bowler=c.Player_Id\n        where Kind_Out in (1,2,4,6,7,8)\n        group by c.Player_Id\n        order by Wickets desc; "
+    },
+    {
+      "id": "ts-036",
+      "question": "Highest wicket taken by a bowler in an IPL match",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ],
+      "sql": "select Player_Name,Country_Name,Bowling_skill,\n        Wickets||\"-\"||runs as Best\n        from( select a.Bowler,a.Match_Id,count(Kind_Out) as Wickets\n              from Ball_by_Ball a\n              join Wicket_Taken b\n              on a.Match_Id=b.Match_Id \n              and a.Innings_No=b.Innings_No\n              and a.Over_Id=b.Over_Id \n              and a.Ball_Id=b.Ball_Id\n              where Kind_Out in (1,2,4,6,7,8)\n              group by a.Bowler,a.Match_Id) a\n        join( select a.Bowler,a.Match_Id,\n              sum(coalesce(Runs_Scored,0)+coalesce(Extra_Runs,0)) as runs\n              from Ball_by_Ball a\n              left join Batsman_Scored b \n              on a.Match_Id=b.Match_Id \n              and a.Innings_No=b.Innings_No\n              and a.Over_Id=b.Over_Id \n              and a.Ball_Id=b.Ball_Id\n              left join Extra_Runs c\n              on a.Match_Id=c.Match_Id \n              and a.Innings_No=c.Innings_No\n              and a.Over_Id=c.Over_Id \n              and a.Ball_Id=c.Ball_Id\n              group by a.Bowler,a.Match_Id) b\n              on a.Bowler=b.Bowler\n              and a.Match_Id=b.Match_Id\n        join( select Player_Id,Player_Name,b.Country_Name, c.Bowling_skill\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id\n              join Bowling_Style c\n              on a.Bowling_skill=c.Bowling_Id) c\n        on a.Bowler=c.Player_Id\n        order by Wickets desc; "
+    },
+    {
+      "id": "ts-037",
+      "question": "Most Runs Conceded by a Bowler in an IPL Match",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ],
+      "sql": " select Player_Name,Country_Name,Bowling_skill,runs\n        from( select a.Bowler,\n              sum(coalesce(Runs_Scored,0)+coalesce(Extra_Runs,0)) as runs\n              from Ball_by_Ball a\n              left join Batsman_Scored b \n              on a.Match_Id=b.Match_Id \n              and a.Innings_No=b.Innings_No\n              and a.Over_Id=b.Over_Id \n              and a.Ball_Id=b.Ball_Id\n              left join Extra_Runs c\n              on a.Match_Id=c.Match_Id \n              and a.Innings_No=c.Innings_No\n              and a.Over_Id=c.Over_Id \n              and a.Ball_Id=c.Ball_Id\n              group by a.Bowler,a.Match_Id) a\n        join( select Player_Id,Player_Name,b.Country_Name, c.Bowling_skill\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id\n              join Bowling_Style c\n              on a.Bowling_skill=c.Bowling_Id) b\n        on a.Bowler=b.Player_Id\n        order by runs desc; "
+    },
+    {
+      "id": "ts-038",
+      "question": "Highest Runs Concede in an IPL over by a bowler",
+      "tables": [
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Ball_by_Ball",
+        "Player",
+        "Bowling_Style",
+        "Country",
+        "Venue",
+        "City"
+      ],
+      "sql": "select Player_Name as Bowler,\n        max(runs+extra) as Runs,Fours,Sixes,\n        Extra,wides,noballs,legbyes\n        from(select Match_Id,Innings_No,Over_Id,sum(Runs_Scored) as runs,\n             sum(case when Runs_Scored==4 then 1 else 0 end) as Fours,\n             sum(case when Runs_Scored==6 then 1 else 0 end) as Sixes\n             from Batsman_Scored\n             group by Match_Id, Innings_No,Over_Id) a\n        join(select Match_Id,Innings_No,Over_Id,sum(Extra_Runs) as Extra,\n             sum(case when Extra_Type_Id==1 then 1 else 0 end) as legbyes,\n             sum(case when Extra_Type_Id==2 then 1 else 0 end) as wides,\n             sum(case when Extra_Type_Id==4 then 1 else 0 end) as noballs\n             from Extra_Runs\n             group by Match_Id,Innings_No,Over_Id) b\n        on a.Match_Id=b.Match_Id \n        and a.Innings_No=b.Innings_No\n        and a.Over_Id=b.Over_Id\n        join (select Match_Id,Innings_No,Over_Id,Player_Name,\n              c.Bowling_skill,d.Country_Name\n              from Ball_by_Ball a\n              join Player b\n              on a.Bowler=b.Player_Id\n              join Bowling_Style c\n              on b.Bowling_skill=c.Bowling_Id\n              join Country d\n              on b.Country_Name=d.Country_Id\n              group by Match_Id,Innings_No,Over_id) c\n         on a.Match_Id=c.Match_Id \n         and a.Innings_No=c.Innings_No\n         and a.Over_Id=c.Over_Id\n         group by a.Match_Id,a.Innings_No,a.Over_Id\n         order by Runs desc; "
+    },
+    {
+      "id": "ts-039",
+      "question": "best economy bowler's in IPL",
+      "tables": [
+        "Batsman_Scored",
+        "Ball_by_Ball",
+        "Extra_Runs",
+        "Player",
+        "Bowling_Style",
+        "Country"
+      ],
+      "sql": "select Player_Name,Country_Name,\n        overs,runs,extras,economy\n        from(select Bowler,sum(coalesce(Extra_Runs,0)+Runs_Scored) as runs,\n             sum(coalesce(Extra_Runs,0)) as extras,\n             count(*)/6 as overs,\n             round(round(sum(coalesce(Extra_Runs,0)+Runs_Scored),2)/round(count(*)/6,2),2) as economy\n             from Batsman_Scored a\n             join Ball_by_Ball b\n             on a.Match_Id=b.Match_Id\n             and a.Innings_No=b.Innings_No\n             and a.Over_Id=b.Over_Id\n             and a.Ball_Id=b.Ball_Id\n             left join Extra_Runs c\n             on a.Match_Id=c.Match_Id\n             and a.Innings_No=c.Innings_No\n             and a.Over_Id=c.Over_Id\n             and a.Ball_Id=c.Ball_Id\n             group by Bowler\n             having overs>=50) a\n        join (select Player_Id,Player_Name,b.Bowling_skill,c.Country_Name\n              from Player a\n              join Bowling_Style b\n              on a.Bowling_skill=b.Bowling_Id\n              join Country c\n              on a.Country_Name=c.Country_Id) b\n        on a.Bowler=b.Player_Id \n        order by economy asc; "
+    },
+    {
+      "id": "ts-040",
+      "question": "Best Death overs Bowler's in Indian Premier League (Wickets_rate= average no of wickets ball in an over)",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ],
+      "sql": "select Player_Name,Country_Name,\n       Overs,Runs,Wickets,Economy,\n       round(round(Wickets,2)/round(Overs,2),2) as Wicket_rate\n       from( select Bowler,count(*) as Overs,sum(runs) as Runs,\n             round(round(sum(runs),2)/round(count(*),2),2) as Economy\n             from (select a.Bowler,a.Match_Id,\n                   sum(coalesce(Runs_Scored,0)+coalesce(Extra_Runs,0)) as runs\n                   from Ball_by_Ball a\n                   left join Batsman_Scored b \n                   on a.Match_Id=b.Match_Id \n                   and a.Innings_No=b.Innings_No\n                   and a.Over_Id=b.Over_Id \n                   and a.Ball_Id=b.Ball_Id\n                   left join Extra_Runs c\n                   on a.Match_Id=c.Match_Id \n                   and a.Innings_No=c.Innings_No\n                   and a.Over_Id=c.Over_Id \n                   and a.Ball_Id=c.Ball_Id\n                   where a.Over_Id in (16,17,18,19,20)\n                   group by a.Bowler,a.Match_Id,a.Over_Id)\n              group by Bowler) a \n        join( select Bowler,sum(Kind_Out) as Wickets\n              from Ball_by_Ball a\n              join Wicket_Taken b\n              on a.Match_Id=b.Match_Id \n              and a.Innings_No=b.Innings_No\n              and a.Over_Id=b.Over_Id \n              and a.Ball_Id=b.Ball_Id\n              where a.Over_Id in (16,17,18,19,20) and\n              Kind_Out in (1,2,4,6,7,8)\n              group by a.Bowler) b\n        on a.Bowler=b.Bowler\n        join( select Player_Id,Player_Name,b.Country_Name, c.Bowling_skill\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id\n              join Bowling_Style c\n              on a.Bowling_skill=c.Bowling_Id) c\n      on a.Bowler=c.Player_Id\n      where Overs>=50\n      order by Economy,Wicket_rate desc; "
+    },
+    {
+      "id": "ts-041",
+      "question": "Best powerplay overs Bowler's in Indian Premier League(Wickets_rate= average no of wickets ball in an over)",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ],
+      "sql": "select Player_Name,Country_Name,\n       Overs,Runs,Wickets,Economy,\n       round(round(Wickets,2)/round(Overs,2),2) as Wicket_rate\n       from( select Bowler,count(*) as Overs,sum(runs) as Runs,\n             round(round(sum(runs),2)/round(count(*),2),2) as Economy\n             from (select a.Bowler,a.Match_Id,\n                   sum(coalesce(Runs_Scored,0)+coalesce(Extra_Runs,0)) as runs\n                   from Ball_by_Ball a\n                   left join Batsman_Scored b \n                   on a.Match_Id=b.Match_Id \n                   and a.Innings_No=b.Innings_No\n                   and a.Over_Id=b.Over_Id \n                   and a.Ball_Id=b.Ball_Id\n                   left join Extra_Runs c\n                   on a.Match_Id=c.Match_Id \n                   and a.Innings_No=c.Innings_No\n                   and a.Over_Id=c.Over_Id \n                   and a.Ball_Id=c.Ball_Id\n                   where a.Over_Id in (1,2,3,4,5,6)\n                   group by a.Bowler,a.Match_Id,a.Over_Id)\n              group by Bowler) a \n        join( select Bowler,sum(Kind_Out) as Wickets\n              from Ball_by_Ball a\n              join Wicket_Taken b\n              on a.Match_Id=b.Match_Id \n              and a.Innings_No=b.Innings_No\n              and a.Over_Id=b.Over_Id \n              and a.Ball_Id=b.Ball_Id\n              where a.Over_Id in (1,2,3,4,5,6) and\n              Kind_Out in (1,2,4,6,7,8)\n              group by a.Bowler) b\n        on a.Bowler=b.Bowler\n        join( select Player_Id,Player_Name,b.Country_Name, c.Bowling_skill\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id\n              join Bowling_Style c\n              on a.Bowling_skill=c.Bowling_Id) c\n      on a.Bowler=c.Player_Id\n      where Overs>=50\n      order by Economy,Wicket_rate desc; "
+    },
+    {
+      "id": "ts-042",
+      "question": "Best Middle overs Bowler's in Indian Premier League(Wickets_rate= average no of wickets ball in an over)",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ],
+      "sql": "select Player_Name,Country_Name,\n       Overs,Runs,Wickets,Economy,\n       round(round(Wickets,2)/round(Overs,2),2) as Wicket_rate\n       from( select Bowler,count(*) as Overs,sum(runs) as Runs,\n             round(round(sum(runs),2)/round(count(*),2),2) as Economy\n             from (select a.Bowler,a.Match_Id,\n                   sum(coalesce(Runs_Scored,0)+coalesce(Extra_Runs,0)) as runs\n                   from Ball_by_Ball a\n                   left join Batsman_Scored b \n                   on a.Match_Id=b.Match_Id \n                   and a.Innings_No=b.Innings_No\n                   and a.Over_Id=b.Over_Id \n                   and a.Ball_Id=b.Ball_Id\n                   left join Extra_Runs c\n                   on a.Match_Id=c.Match_Id \n                   and a.Innings_No=c.Innings_No\n                   and a.Over_Id=c.Over_Id \n                   and a.Ball_Id=c.Ball_Id\n                   where a.Over_Id in (7,8,9,10,11,12,13,14,15)\n                   group by a.Bowler,a.Match_Id,a.Over_Id)\n              group by Bowler) a \n        join( select Bowler,sum(Kind_Out) as Wickets\n              from Ball_by_Ball a\n              join Wicket_Taken b\n              on a.Match_Id=b.Match_Id \n              and a.Innings_No=b.Innings_No\n              and a.Over_Id=b.Over_Id \n              and a.Ball_Id=b.Ball_Id\n              where a.Over_Id in (1,2,3,4,5,6) and\n              Kind_Out in (1,2,4,6,7,8)\n              group by a.Bowler) b\n        on a.Bowler=b.Bowler\n        join( select Player_Id,Player_Name,b.Country_Name, c.Bowling_skill\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id\n              join Bowling_Style c\n              on a.Bowling_skill=c.Bowling_Id) c\n      on a.Bowler=c.Player_Id\n      where Overs>=50\n      order by Economy,Wicket_rate desc; "
+    },
+    {
+      "id": "ts-043",
+      "question": "Best Bowlers in IPL",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Bowling_Style",
+        "Country"
+      ],
+      "sql": " select Player_Name,Country_Name,\n        Matches,Runs,Wickets,Economy,Best\n        from(select Bowler,sum(coalesce(Extra_Runs,0)+Runs_Scored) as Runs,\n             count(*)/6 as overs,\n             round(round(sum(coalesce(Extra_Runs,0)+Runs_Scored),2)/round(count(*)/6,2),2) as Economy\n             from Ball_by_Ball a\n             left join Batsman_Scored b\n             on a.Match_Id=b.Match_Id\n             and a.Innings_No=b.Innings_No\n             and a.Over_Id=b.Over_Id\n             and a.Ball_Id=b.Ball_Id\n             left join Extra_Runs c\n             on a.Match_Id=c.Match_Id\n             and a.Innings_No=c.Innings_No\n             and a.Over_Id=c.Over_Id\n             and a.Ball_Id=c.Ball_Id\n             group by Bowler\n             having overs>=50) a \n        join( select Bowler,count(Kind_Out) as Wickets\n              from Ball_by_Ball a\n              join Wicket_Taken b\n              on a.Match_Id=b.Match_Id \n              and a.Innings_No=b.Innings_No\n              and a.Over_Id=b.Over_Id \n              and a.Ball_Id=b.Ball_Id\n              where Kind_Out in (1,2,4,6,7,8)\n              group by Bowler) b\n        on a.Bowler=b.Bowler\n        join( select a.Bowler,max(Wickets)||\"-\"||runs as Best\n              from( select a.Bowler,a.Match_Id,count(Kind_Out) as Wickets\n                    from Ball_by_Ball a\n                    join Wicket_Taken b\n                    on a.Match_Id=b.Match_Id \n                    and a.Innings_No=b.Innings_No\n                    and a.Over_Id=b.Over_Id \n                    and a.Ball_Id=b.Ball_Id\n                    where Kind_Out in (1,2,4,6,7,8)\n                    group by a.Bowler,a.Match_Id) a\n              join( select a.Bowler,a.Match_Id,\n                    sum(coalesce(Runs_Scored,0)+coalesce(Extra_Runs,0)) as runs\n                    from Ball_by_Ball a\n                    left join Batsman_Scored b \n                    on a.Match_Id=b.Match_Id \n                    and a.Innings_No=b.Innings_No\n                    and a.Over_Id=b.Over_Id \n                    and a.Ball_Id=b.Ball_Id\n                    left join Extra_Runs c\n                    on a.Match_Id=c.Match_Id \n                    and a.Innings_No=c.Innings_No\n                    and a.Over_Id=c.Over_Id \n                    and a.Ball_Id=c.Ball_Id\n                    group by a.Bowler,a.Match_Id) b\n              on a.Bowler=b.Bowler\n              group by a.Bowler) c\n        on a.Bowler=c.Bowler\n        join( select Bowler,count (distinct Match_Id)as Matches\n              from Ball_by_Ball\n              group by Bowler) d\n        on a.Bowler=d.Bowler\n        join (select Player_Id,Player_Name,b.Bowling_skill,c.Country_Name\n              from Player a\n              join Bowling_Style b\n              on a.Bowling_skill=b.Bowling_Id\n              join Country c\n              on a.Country_Name=c.Country_Id) e\n        on a.Bowler=e.Player_Id\n        order by Economy,Wickets; "
+    },
+    {
+      "id": "ts-044",
+      "question": "Batsmens who have faced most deliveries",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ],
+      "sql": "\n                SELECT Player_Name,c.Country_Name,d.Batting_hand,count(*) as Deliveries\n       FROM Ball_by_Ball a\n       join Player b\n       on a.Striker==b.Player_Id\n       join Country c\n       on b.Country_Name==c.Country_Id\n       join Batting_Style d\n       on b.Batting_hand==d.Batting_Id\n       group by Striker\n       order by Deliveries desc ;"
+    },
+    {
+      "id": "ts-045",
+      "question": "Highest run scored by a batsman in an IPL",
+      "tables": [
+        "Batsman_Scored",
+        "Ball_by_Ball",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ],
+      "sql": "select Player_Name,Country_Name,Batting_hand,sum(Runs_Scored) as Runs\n        from Batsman_Scored a\n        join Ball_by_Ball b\n        on a.Match_Id=b.Match_Id \n        and a.Innings_No=b.Innings_No\n        and a.Over_Id=b.Over_Id \n        and a.Ball_Id=b.Ball_Id\n        join (select Player_Id,Player_Name,b.Country_Name, c.Batting_hand\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id\n              join Batting_Style c\n              on a.Batting_hand=c.Batting_Id) c\n        on b.Striker=c.Player_Id\n        group by c.Player_Id\n        order by Runs desc; "
+    },
+    {
+      "id": "ts-046",
+      "question": "Player who got dismissed at duck(0 score) highest no of times",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ],
+      "sql": "\n               select Player_Name,Country_Name,Batting_hand,count(runs) as ducks\n        from(select Striker,sum(Runs_Scored) as runs\n             from (select Match_Id,Innings_No,Over_Id,Ball_Id,Striker\n                   from Ball_by_Ball \n                   where Striker in (select Player_Out\n                                   from Wicket_Taken))a\n            join Batsman_Scored b\n            on a.Match_Id=b.Match_Id \n            and a.Innings_No=b.Innings_No\n            and a.Over_Id=b.Over_Id \n            and a.Ball_Id=b.Ball_Id\n            group by Striker,a.Match_Id\n            having runs==0) a\n        join (select Player_Id,Player_Name,b.Country_Name, c.Batting_hand\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id\n              join Batting_Style c\n              on a.Batting_hand=c.Batting_Id) b\n        on a.Striker=b.Player_Id\n        group by Player_Id\n        order by ducks desc; "
+    },
+    {
+      "id": "ts-047",
+      "question": "Power Hitters of IPL",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ],
+      "sql": "\n                select Player_Name,Country_Name,boundaries,fours,sixes\n        from(select Striker,\n             sum(case when Runs_Scored==4 or Runs_Scored==6 then 1 else 0 end) as boundaries,\n             sum(case when Runs_Scored==4 then 1 else 0 end) as fours,\n             sum(case when Runs_Scored==6 then 1 else 0 end) as sixes\n             from Ball_by_Ball a\n            join Batsman_Scored b\n            on a.Match_Id=b.Match_Id \n            and a.Innings_No=b.Innings_No\n            and a.Over_Id=b.Over_Id \n            and a.Ball_Id=b.Ball_Id\n            group by Striker) a\n        join (select Player_Id,Player_Name,b.Country_Name, c.Batting_hand\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id\n              join Batting_Style c\n              on a.Batting_hand=c.Batting_Id) b\n        on a.Striker=b.Player_Id\n        order by sixes desc; "
+    },
+    {
+      "id": "ts-048",
+      "question": "Batsman's with Highest strike rate and batting_average in IPL",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ],
+      "sql": "\n                select Player_Name as Player,Country_Name\n       Matches,Runs,\n       round(round(Runs,2)/round(dismissals,2),2) as Batting_Avg,Strike_Rate\n       from(select Striker,sum(coalesce(Runs_Scored,0)) as Runs,\n             100*round(round(sum(coalesce(Runs_Scored,0)),2)/round(count(*),2),4) as Strike_Rate\n             from Ball_by_Ball a\n             left join Batsman_Scored b\n             on a.Match_Id=b.Match_Id \n             and a.Innings_No=b.Innings_No\n             and a.Over_Id=b.Over_Id \n             and a.Ball_Id=b.Ball_Id\n             left join Extra_Runs c\n             on a.Match_Id=c.Match_Id \n             and a.Innings_No=c.Innings_No\n             and a.Over_Id=c.Over_Id \n             and a.Ball_Id=c.Ball_Id\n             where Extra_Type_Id !=2 or Extra_Type_Id is null\n             group by Striker) a\n        join(select Player_Out,count(*) as dismissals\n             from Wicket_Taken\n             group by Player_Out) b\n        on a.Striker=b.Player_Out\n        join( select Striker,count (distinct Match_Id)as Matches\n              from Ball_by_Ball\n              group by Striker) c\n        on a.Striker=c.Striker\n        join (select Player_Id,Player_Name,b.Country_Name, c.Batting_hand\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id\n              join Batting_Style c\n              on a.Batting_hand=c.Batting_Id) d\n        on a.Striker=d.Player_Id\n        where Matches>=50\n        order by Batting_Avg desc,Strike_Rate desc ; "
+    },
+    {
+      "id": "ts-049",
+      "question": "Best Batsman's in IPL",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ],
+      "sql": "\n                 select Player_Name as Player,\n        Matches,Runs,Strike_Rate,\n        round(round(Runs,2)/round(dismissals,2),2) as Batting_Avg,\n        fifties,centuries,Best_Score\n        from(select Striker,sum(coalesce(Runs_Scored,0)) as Runs,\n             100*round(round(sum(coalesce(Runs_Scored,0)),2)/round(count(*),2),4) as Strike_Rate\n             from Ball_by_Ball a\n             left join Batsman_Scored b\n             on a.Match_Id=b.Match_Id \n             and a.Innings_No=b.Innings_No\n             and a.Over_Id=b.Over_Id \n             and a.Ball_Id=b.Ball_Id\n             left join Extra_Runs c\n             on a.Match_Id=c.Match_Id \n             and a.Innings_No=c.Innings_No\n             and a.Over_Id=c.Over_Id \n             and a.Ball_Id=c.Ball_Id\n             where Extra_Type_Id !=2 or Extra_Type_Id is null\n             group by Striker) a\n        join(select Player_Out,count(*) as dismissals\n             from Wicket_Taken\n             group by Player_Out) b\n        on a.Striker=b.Player_Out\n        join( select Striker,sum(case when runs==0 then 1 else 0 end) as Ducks,\n              sum(case when runs>=50 and runs<100 then 1 else 0 end) as fifties,\n              sum(case when runs>=100 then 1 else 0 end) as centuries,\n              max(runs) as Best_Score\n              from(select Striker,sum(Runs_Scored) as runs\n                   from Ball_by_Ball a\n                   join Batsman_Scored b\n                   on a.Match_Id=b.Match_Id \n                   and a.Innings_No=b.Innings_No\n                   and a.Over_Id=b.Over_Id \n                   and a.Ball_Id=b.Ball_Id\n                   group by Striker,a.Match_Id)\n               group by Striker) c\n        on a.Striker=c.Striker\n        join(select Striker,\n             sum(case when Runs_Scored==4 then 1 else 0 end) as Fours,\n             sum(case when Runs_Scored==6 then 1 else 0 end) as Sixes\n             from Ball_by_Ball a\n             join Batsman_Scored b\n             on a.Match_Id=b.Match_Id \n             and a.Innings_No=b.Innings_No\n             and a.Over_Id=b.Over_Id \n             and a.Ball_Id=b.Ball_Id\n             group by Striker) d\n        on a.Striker=d.Striker\n        join( select Striker,count (distinct Match_Id)as Matches\n              from Ball_by_Ball\n              group by Striker) e\n        on a.Striker=e.Striker\n        join (select Player_Id,Player_Name,b.Country_Name, c.Batting_hand\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id\n              join Batting_Style c\n              on a.Batting_hand=c.Batting_Id) f\n        on a.Striker=f.Player_Id\n        where Matches>=50"
+    },
+    {
+      "id": "ts-050",
+      "question": "Best Fielders in IPL",
+      "tables": [
+        "Wicket_Taken",
+        "Player",
+        "Country"
+      ],
+      "sql": "select Player_Name,Country_Name,dismissals,catch,run_out\n        from(select Player_Name,Country_Name,count(Kind_Out) as dismissals,\n             sum(case when Kind_Out==1 then 1 else 0 end) as catch,\n             sum(case when Kind_Out==3 then 1 else 0 end) as run_out,\n             sum(case when Kind_Out==6 then 1 else 0 end) as stumping\n             from Wicket_Taken a\n             join (select Player_Id,Player_Name,b.Country_Name\n                   from Player a\n                   join Country b\n                   on a.Country_Name=b.Country_Id) b\n             on a.Fielders=b.Player_Id\n             where Kind_Out in (1,3,6)\n             group by b.Player_Id\n             having stumping=0\n             order by dismissals desc) ; "
+    },
+    {
+      "id": "ts-051",
+      "question": "Best Wicket-Keepers in IPL",
+      "tables": [
+        "Wicket_Taken",
+        "Player",
+        "Country"
+      ],
+      "sql": "\n                 select Player_Name,Country_Name,count(Kind_Out) as dismissals,\n        sum(case when Kind_Out==1 then 1 else 0 end) as catch,\n        sum(case when Kind_Out==3 then 1 else 0 end) as run_out,\n        sum(case when Kind_Out==6 then 1 else 0 end) as stumping\n        from Wicket_Taken a\n        join (select Player_Id,Player_Name,b.Country_Name\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id) b\n        on a.Fielders=b.Player_Id\n        where Kind_Out in (1,3,6)\n        group by b.Player_Id\n        having stumping!=0\n        order by dismissals desc; "
+    },
+    {
+      "id": "ts-052",
+      "question": "Most successful captains of IPL",
+      "tables": [
+        "Player_Match",
+        "Match",
+        "Team",
+        "Player",
+        "Country"
+      ],
+      "sql": "\n                select Player_Name as Captain,Country_Name,\n       count(*) as Matches,\n       sum(case when a.Team_Id=b.Winner then 1 else 0 end) as Wins,\n       round(round(sum(case when a.Team_Id=b.Winner then 1 else 0 end),2)/round(count(*),2),2) as Win_perc,\n       round(round(sum(case when a.Team_Id=b.Winner then chasing else 0 end),2)/round(sum(case when a.Team_Id!=b.Winner then defending else 0 end+case when a.Team_Id=b.Winner then chasing else 0 end),2),2) as Chasing_perc ,\n       round(round(sum(case when a.Team_Id=b.Winner then defending else 0 end),2)/round(sum(case when a.Team_Id!=b.Winner then chasing else 0 end+case when a.Team_Id=b.Winner then defending else 0 end),2),2) as Defending_perc\n       from (select Match_Id,Team_Id,Player_Id\n             from Player_Match \n             where Role_Id in (1,4)\n             group by Match_Id,Team_Id,Player_Id) a\n       left join(select Match_Id, \n                 case when Win_Type==1 \n                      then case when Toss_Winner=Team_1 and Toss_Decide=2 then Team_1\n                                when Toss_Winner=Team_1 and Toss_Decide=1 then Team_2\n                                when Toss_Winner=Team_2 and Toss_Decide=2 then Team_2\n                                else Team_1 end\n                      else case when Toss_Winner=Team_1 and Toss_Decide=2 then Team_2\n                                when Toss_Winner=Team_1 and Toss_Decide=1 then Team_1\n                                when Toss_Winner=Team_2 and Toss_Decide=2 then Team_1\n                                else Team_2 end \n                      end as Winner,\n                case when Win_Type==1 then 1 else 0 end as defending,\n                case when Win_Type==2 then 1 else 0 end as chasing\n                from Match a\n                where Win_Type in (1,2)) as b\n        on a.Match_Id=b.Match_Id\n        join( select Player_Id,Player_Name,b.Country_Name\n              from Player a\n              join Country b\n              on a.Country_Name=b.Country_Id) c\n        on a.Player_Id=c.Player_Id\n        group by a.Player_Id\n        having Matches>=30\n        order by Win_perc desc, Chasing_perc desc,Defending_perc desc; "
+    },
+    {
+      "id": "ts-053",
+      "question": "Best Teams in IPL",
+      "tables": [
+        "Match",
+        "Team",
+        "Season"
+      ],
+      "sql": "\n                select Team_Name as franchise,\n        a.matches+b.matches as Matches,c.Wins,\n        round(round(Wins,2)/round(a.matches+b.matches,2),2) as Win_perc\n        from( select Season_Id,Team_1,\n              count(*) as matches\n              from Match\n              group by Team_1) a\n        join( select Season_Id,Team_2,\n              count(*) as matches\n              from Match\n              group by Team_2) b\n        on a.Team_1=b.Team_2\n        join (select Match_Winner,\n              count(*) as Wins\n              from Match\n              where Match_Winner is not null\n              group by Match_Winner) c\n        on a.Team_1=c.Match_Winner\n        join Team d\n        on a.Team_1=d.Team_Id\n        order by Win_perc desc; ",
+      "duplicate_of": "ts-021"
+    },
+    {
+      "id": "ts-054",
+      "question": "best team in defending the score",
+      "tables": [
+        "Match",
+        "Team"
+      ],
+      "sql": "\n                select \n        case when Toss_Winner=Team_1 and Toss_Decide=2 then b.Team_Name\n             when Toss_Winner=Team_1 and Toss_Decide=1 then c.Team_Name\n             when Toss_Winner=Team_2 and Toss_Decide=2 then c.Team_Name\n             else b.Team_Name end as franchise,\n        count(Match_Id) as matches,sum(case when Win_Type==1 then 1 else 0 end)as wins,\n        round(round(sum(case when Win_Type==1 then 1 else 0 end),2)/round(count(Match_Id),2),2) as win_percentage\n        from Match a\n        join Team b\n        on a.Team_1=b.Team_Id\n        join Team c\n        on a.Team_2=c.Team_Id\n        group by franchise\n        order by win_percentage desc;"
+    },
+    {
+      "id": "ts-055",
+      "question": "best team in chasing the score",
+      "tables": [
+        "Match",
+        "Team"
+      ],
+      "sql": "\n                select \n        case when Toss_Winner=Team_1 and Toss_Decide=2 then c.Team_Name\n             when Toss_Winner=Team_1 and Toss_Decide=1 then b.Team_Name\n             when Toss_Winner=Team_2 and Toss_Decide=2 then b.Team_Name\n             else c.Team_Name end as franchise,\n        count(Match_Id) as matches,sum(case when Win_Type==2 then 1 else 0 end)as wins,\n        round(round(sum(case when Win_Type==2 then 1 else 0 end),2)/round(count(Match_Id),2),2) as win_percentage\n        from Match a\n        join Team b\n        on a.Team_1=b.Team_Id\n        join Team c\n        on a.Team_2=c.Team_Id\n        group by franchise\n        order by win_percentage desc; "
+    },
+    {
+      "id": "ts-056",
+      "question": "Runs scored in powerplay,middle and death overs in different seasons of IPL",
+      "tables": [
+        "Batsman_Scored",
+        "Match",
+        "Extra_Runs",
+        "Season"
+      ],
+      "sql": "\n                select Season_Year,Matches,\n        sum(case when a.Over_Id<=6 then Runs_Scored+coalesce(Extra_Runs,0) else 0 end) as powerplay,\n        sum(case when a.Over_Id>6 and a.Over_Id<=15 then Runs_Scored+coalesce(Extra_Runs,0) else 0 end) as middleovers,\n        sum(case when a.Over_Id>15 then Runs_Scored+coalesce(Extra_Runs,0) else 0 end) as deathovers\n        from Batsman_Scored a\n        join Match b\n        on a.Match_Id==b.Match_Id\n        left join Extra_Runs c\n        on a.Match_Id=c.Match_Id \n        and a.Innings_No=c.Innings_No\n        and a.Over_Id=c.Over_Id\n        and a.Ball_Id=c.Ball_Id\n        join Season d\n        on b.Season_Id==d.Season_Id\n        join (select Season_Id,\n              count(Match_Id) as Matches\n              from Match \n              group by Season_Id) e\n        on b.Season_Id==e.Season_Id\n        group by d.Season_Year; "
+    },
+    {
+      "id": "ts-057",
+      "question": "highest score of a Season",
+      "tables": [
+        "Batsman_Scored",
+        "Match",
+        "Extra_Runs",
+        "Season",
+        "Team",
+        "Venue",
+        "City"
+      ],
+      "sql": "\n               select Season_Year,\n        case when a.Innings_No==1 then c.Team_Name \n             else d.Team_Name end as batting_team,\n        case when a.Innings_No==1 then d.Team_Name \n             else c.Team_Name end as fielding_team,\n        max(runs+extra) as Score,City_Name\n        from(select Season_Year,sum(Runs_Scored) as runs,\n             a.Match_Id,a.Innings_No,Venue_id,\n             case when Toss_Winner==Team_1 and Toss_Decide==1 then Team_2\n                  when Toss_Winner==Team_1 and Toss_Decide==2 then Team_1\n                  when Toss_Winner==Team_2 and Toss_Decide==1 then Team_1\n                  else Team_2 end as batting,\n             case when Toss_Winner==Team_1 and Toss_Decide==1 then Team_1\n                  when Toss_Winner==Team_1 and Toss_Decide==2 then Team_2\n                  when Toss_Winner==Team_2 and Toss_Decide==1 then Team_2\n                  else Team_1 end as fielding\n            from Batsman_Scored a\n            join Match b\n            on a.Match_Id=b.Match_Id\n            join Season d\n            on b.Season_Id=d.Season_Id\n            group by Season_Year, a.Match_Id, a.Innings_No) a\n        join (select Match_Id,Innings_No,sum(Extra_Runs) as extra\n                  from Extra_Runs\n                  group by Match_Id,Innings_No) b\n        on a.Match_Id=b.Match_Id \n        and a.Innings_No=b.Innings_No\n        join Team c\n        on a.batting=c.Team_Id\n        join Team d\n        on a.fielding=d.Team_Id\n        join (Select Venue_Id,Venue_Name,City_Name\n              from Venue a\n              join City b\n              on a.City_Id=b.City_Id) e\n        on a.Venue_Id=e.Venue_Id\n        group by Season_Year; "
+    },
+    {
+      "id": "ts-058",
+      "question": "Lowest score of a Season",
+      "tables": [
+        "Batsman_Scored",
+        "Match",
+        "Extra_Runs",
+        "Season",
+        "Team",
+        "Venue",
+        "City"
+      ],
+      "sql": "\n               select Season_Year,\n        case when a.Innings_No==1 then c.Team_Name \n             else d.Team_Name end as batting_team,\n        case when a.Innings_No==1 then d.Team_Name \n             else c.Team_Name end as fielding_team,\n        min(runs+extra) as Score,City_Name\n        from(select Season_Year,sum(Runs_Scored) as runs,\n             a.Match_Id,a.Innings_No,Venue_id,\n             case when Toss_Winner==Team_1 and Toss_Decide==1 then Team_2\n                  when Toss_Winner==Team_1 and Toss_Decide==2 then Team_1\n                  when Toss_Winner==Team_2 and Toss_Decide==1 then Team_1\n                  else Team_2 end as batting,\n             case when Toss_Winner==Team_1 and Toss_Decide==1 then Team_1\n                  when Toss_Winner==Team_1 and Toss_Decide==2 then Team_2\n                  when Toss_Winner==Team_2 and Toss_Decide==1 then Team_2\n                  else Team_1 end as fielding\n            from Batsman_Scored a\n            join Match b\n            on a.Match_Id=b.Match_Id\n            join Season d\n            on b.Season_Id=d.Season_Id\n            where Win_Type not in (3,4)\n            group by Season_Year, a.Match_Id, a.Innings_No) a\n        join (select Match_Id,Innings_No,sum(Extra_Runs) as extra\n                  from Extra_Runs\n                  group by Match_Id,Innings_No) b\n        on a.Match_Id=b.Match_Id \n        and a.Innings_No=b.Innings_No\n        join Team c\n        on a.batting=c.Team_Id\n        join Team d\n        on a.fielding=d.Team_Id\n        join (Select Venue_Id,Venue_Name,City_Name\n              from Venue a\n              join City b\n              on a.City_Id=b.City_Id) e\n        on a.Venue_Id=e.Venue_Id\n        group by Season_Year; "
+    }
+  ]
+}

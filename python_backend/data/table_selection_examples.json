@@ -1,0 +1,619 @@
+{
+  "version": 1,
+  "examples": [
+    {
+      "id": "sel-001",
+      "question": "Generate a summary for Virat Kohli as a batsmen",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-002",
+      "question": "Summarise Rohit Sharma's career",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-003",
+      "question": "Give a highlight of Sachin Tendulkars career",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-004",
+      "question": "Tell me about Gautam Gambhir",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-005",
+      "question": "tell me about Sourav Ganguly",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-006",
+      "question": "What has Dinesh Karthik done in his career",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-007",
+      "question": "Tell me about Dinesh Karthik",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Wicket_Taken",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-008",
+      "question": "Summarize bowling stats for Zaheer Khan",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-009",
+      "question": "tell me about the bowling stats of Ashish Nehra",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-010",
+      "question": "what type of bowler was Brett Lee",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-011",
+      "question": "Summarize bowling stats for Morne Morkel",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-012",
+      "question": "What type of bowler was Piyush Chawla",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-013",
+      "question": "Tell me about bowler Munaf Patel",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-014",
+      "question": "tell me about Lasith Malinga the bowler",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player_Match",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-015",
+      "question": "Bowlers who have bowled most deliveries",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ]
+    },
+    {
+      "id": "sel-016",
+      "question": "No of 5-wicket hauls by bowlers in an IPL",
+      "tables": [
+        "Wicket_Taken",
+        "Ball_by_Ball",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ]
+    },
+    {
+      "id": "sel-017",
+      "question": "Highest run score by a batsman in an IPL match",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ]
+    },
+    {
+      "id": "sel-018",
+      "question": "Number of fifties and centruies by a batsman in an IPL",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ]
+    },
+    {
+      "id": "sel-019",
+      "question": "Best Teams in IPL",
+      "tables": [
+        "Match",
+        "Team",
+        "Season"
+      ]
+    },
+    {
+      "id": "sel-020",
+      "question": "IPL Season's Best PLayers",
+      "tables": [
+        "Season",
+        "Player"
+      ]
+    },
+    {
+      "id": "sel-021",
+      "question": "IPL Season's Winners,Runners Up, Win Type",
+      "tables": [
+        "Match",
+        "Season",
+        "Team"
+      ]
+    },
+    {
+      "id": "sel-022",
+      "question": "Given the following input: Chennai Super Kings  vs Mumbai Indians, first determine whether Chennai Super Kings and Mumbai Indians are teams or individual players. I want complete statistical analysis of Chennai Super Kings and Mumbai Indians for the role of team vs team if both are teams, head to head analysis.",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Match",
+        "Team"
+      ]
+    },
+    {
+      "id": "sel-023",
+      "question": "Given the following input: Royal Challengers Banglore  vs Kolkata Knight Riders , first determine whether Royal Challengers Banglore  and Kolkata Knight Riders are teams or individual players. I want complete statistical analysis of Royal Challengers Banglore  and Kolkata Knight Riders  for the role of team vs team if both are teams, head to head analysis.",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Match",
+        "Team"
+      ]
+    },
+    {
+      "id": "sel-024",
+      "question": "Given the following input: Kings XI Punjab  vs Rajasthan Royals, first determine whether Kings XI Punjab and Rajasthan Royals are teams or individual players. I want complete statistical analysis of Kings XI Punjab and Rajasthan Royals  for the role of team vs team if both are teams, head to head analysis.",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Match",
+        "Team"
+      ]
+    },
+    {
+      "id": "sel-025",
+      "question": "Given the following input: Delhi Daredevils  vs Sunrisers Hyderabad, first determine whether Delhi Daredevils and Sunrisers Hyderabad are teams or individual players. I want complete statistical analysis of Delhi Daredevils and Sunrisers Hyderabad for the role of team vs team if both are teams, head to head analysis.",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Match",
+        "Team"
+      ]
+    },
+    {
+      "id": "sel-026",
+      "question": "Given the following input: Gujarat Lions  vs Rising Pune Supergiants, first determine whether Gujarat Lions and Rising Pune Supergiants are teams or individual players. I want complete statistical analysis of Gujarat Lions and Rising Pune Supergiants for the role of team vs team if both are teams, head to head analysis.",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Match",
+        "Team"
+      ]
+    },
+    {
+      "id": "sel-027",
+      "question": "Given the following input: Sourav Ganguly vs Brett Lee, first determine whether Sourav Ganguly are Brett Lee teams or individual players. I want complete statistical analysis of Sourav Ganguly and Brett Lee for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ]
+    },
+    {
+      "id": "sel-028",
+      "question": "Given the following input: Rahul Dravid vs Mark Boucher, first determine whether Rahul Dravid are Mark Boucher teams or individual players. I want complete statistical analysis of Rahul Dravid and Mark Boucher for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ]
+    },
+    {
+      "id": "sel-029",
+      "question": "Given the following input: Sachin Tendulkar vs Sunil Narine, first determine whether Sachin Tendulkar are Sunil Narine teams or individual players. I want complete statistical analysis of Sachin Tendulkar and Sunil Narine for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ]
+    },
+    {
+      "id": "sel-030",
+      "question": "Given the following input: Virat Kohli vs Jasprit Bumrah, first determine whether Virat Kohli are Jasprit Bumrah teams or individual players. I want complete statistical analysis of Virat Kohli and Jasprit Bumrah for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ]
+    },
+    {
+      "id": "sel-031",
+      "question": "Given the following input: Rohit Sharma vs Morne Morkel, first determine whether Rohit Sharma are Morne Morkel teams or individual players. I want complete statistical analysis of Rohit Sharma and Morne Morkel for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ]
+    },
+    {
+      "id": "sel-032",
+      "question": "Given the following input:Jacques Kallis vs Ravichandran Ashwin, first determine whether Jacques Kallis are Ravichandran Ashwin teams or individual players. I want complete statistical analysis ofJacques Kallis and Ravichandran Ashwin for the role of batsman vs bowler if both are players",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Batsman_Scored",
+        "Wicket_Taken"
+      ]
+    },
+    {
+      "id": "sel-033",
+      "question": "Highest Wicket takers in IPL (Runout, Retired hurt and Obstructing field are not counted as bowlers wicket)",
+      "tables": [
+        "Wicket_Taken",
+        "Ball_by_Ball",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ]
+    },
+    {
+      "id": "sel-034",
+      "question": "Highest wicket taken by a bowler in an IPL match",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ]
+    },
+    {
+      "id": "sel-035",
+      "question": "Most Runs Conceded by a Bowler in an IPL Match",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ]
+    },
+    {
+      "id": "sel-036",
+      "question": "Highest Runs Concede in an IPL over by a bowler",
+      "tables": [
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Ball_by_Ball",
+        "Player",
+        "Bowling_Style",
+        "Country",
+        "Venue",
+        "City"
+      ]
+    },
+    {
+      "id": "sel-037",
+      "question": "Best economy bowler's in IPL",
+      "tables": [
+        "Batsman_Scored",
+        "Ball_by_Ball",
+        "Extra_Runs",
+        "Player",
+        "Bowling_Style",
+        "Country"
+      ]
+    },
+    {
+      "id": "sel-038",
+      "question": "Best Death overs Bowler's in Indian Premier League (Wickets_rate= average no of wickets ball in an over)",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ]
+    },
+    {
+      "id": "sel-039",
+      "question": "Best powerplay overs Bowler's in Indian Premier League(Wickets_rate= average no of wickets ball in an over)",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ]
+    },
+    {
+      "id": "sel-040",
+      "question": "Best Middle overs Bowler's in Indian Premier League(Wickets_rate= average no of wickets ball in an over)",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Country",
+        "Bowling_Style"
+      ]
+    },
+    {
+      "id": "sel-041",
+      "question": "Best Bowlers in IPL",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Bowling_Style",
+        "Country"
+      ]
+    },
+    {
+      "id": "sel-042",
+      "question": "Batsmens who have faced most deliveries",
+      "tables": [
+        "Ball_by_Ball",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ]
+    },
+    {
+      "id": "sel-043",
+      "question": "Highest run scored by a batsman in an IPL",
+      "tables": [
+        "Batsman_Scored",
+        "Ball_by_Ball",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ]
+    },
+    {
+      "id": "sel-044",
+      "question": "Player who got dismissed at duck(0 score) highest no of times",
+      "tables": [
+        "Ball_by_Ball",
+        "Wicket_Taken",
+        "Batsman_Scored",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ]
+    },
+    {
+      "id": "sel-045",
+      "question": "No of fifties and centruies by a batsman in an IPL",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ]
+    },
+    {
+      "id": "sel-046",
+      "question": "Power Hitters of IPL",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ]
+    },
+    {
+      "id": "sel-047",
+      "question": "Batsman's with Highest strike rate and batting_average in IPL",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ]
+    },
+    {
+      "id": "sel-048",
+      "question": "Best Batsman's in IPL",
+      "tables": [
+        "Ball_by_Ball",
+        "Batsman_Scored",
+        "Extra_Runs",
+        "Wicket_Taken",
+        "Player",
+        "Country",
+        "Batting_Style"
+      ]
+    },
+    {
+      "id": "sel-049",
+      "question": "Best Fielders in IPL",
+      "tables": [
+        "Wicket_Taken",
+        "Player",
+        "Country"
+      ]
+    },
+    {
+      "id": "sel-050",
+      "question": "Best Wicket-Keepers in IPL",
+      "tables": [
+        "Wicket_Taken",
+        "Player",
+        "Country"
+      ]
+    },
+    {
+      "id": "sel-051",
+      "question": "Most successful captains of IPL",
+      "tables": [
+        "Player_Match",
+        "Match",
+        "Team",
+        "Player",
+        "Country"
+      ]
+    },
+    {
+      "id": "sel-052",
+      "question": "Best team in defending the score",
+      "tables": [
+        "Match",
+        "Team"
+      ]
+    },
+    {
+      "id": "sel-053",
+      "question": "Best team in chasing the score",
+      "tables": [
+        "Match",
+        "Team"
+      ]
+    },
+    {
+      "id": "sel-054",
+      "question": "Runs scored in powerplay,middle and death overs in different seasons of IPL",
+      "tables": [
+        "Batsman_Scored",
+        "Match",
+        "Extra_Runs",
+        "Season"
+      ]
+    },
+    {
+      "id": "sel-055",
+      "question": "Highest score of a Season",
+      "tables": [
+        "Batsman_Scored",
+        "Match",
+        "Extra_Runs",
+        "Season",
+        "Team",
+        "Venue",
+        "City"
+      ]
+    },
+    {
+      "id": "sel-056",
+      "question": "Lowest score of a Season",
+      "tables": [
+        "Batsman_Scored",
+        "Match",
+        "Extra_Runs",
+        "Season",
+        "Team",
+        "Venue",
+        "City"
+      ]
+    }
+  ]
+}
