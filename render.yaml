@@ -1,0 +1,74 @@
+# Render Blueprint for the WicketWise FastAPI backend.
+#
+#   Render dashboard -> New -> Blueprint -> pick this repository.
+#
+# Only the backend is deployed here; the Next.js frontend goes to Vercel and
+# reaches this service server-side through BACKEND_URL.
+#
+# Free plan, deliberately: 512 MB RAM, 0.1 CPU, ephemeral disk, and the instance
+# sleeps after 15 minutes without traffic (the first request after a sleep waits
+# roughly a minute for the container to wake). The application is built for
+# exactly that shape - one uvicorn worker, the agent graph built lazily on the
+# first analysis request rather than during startup, and the few-shot index
+# cached under /tmp, which is rebuilt automatically after every restart.
+services:
+  - type: web
+    name: wicketwise-api
+    runtime: docker
+    plan: free
+    region: singapore
+    # Build context is the repository ROOT, not python_backend/: the app is
+    # imported as the package `python_backend.main`, so the package directory
+    # must sit inside the image's working directory. The root .dockerignore is an
+    # allowlist that keeps node_modules, .next and .venv out of the context.
+    dockerfilePath: ./python_backend/Dockerfile
+    dockerContext: .
+    # GET /health opens the SQLite snapshot and checks the expected tables. It
+    # never calls Gemini, so it answers correctly before the agent graph exists
+    # and costs nothing on a platform that probes continuously.
+    healthCheckPath: /health
+    # A frontend-only commit should not rebuild and redeploy a 12 MB image.
+    buildFilter:
+      paths:
+        - python_backend/**
+        - render.yaml
+    envVars:
+      # --- secrets: sync:false means Render prompts for the value and it is
+      # never stored in this file or in git -------------------------------------
+      - key: GOOGLE_API_KEY
+        sync: false
+      # The backend reads API_SHARED_SECRET (see python_backend/config.py). The
+      # Vercel side sets the SAME value as BACKEND_SHARED_SECRET, which is the
+      # name the server actions read; the two must match or every request is
+      # rejected with 401. Leave it unset to disable the check entirely.
+      - key: API_SHARED_SECRET
+        sync: false
+      # Comma-separated browser origins allowed to call this API directly. Empty
+      # is the normal case - the Vercel server actions are the only caller, and
+      # a server-side fetch sends no Origin. A literal '*' is rejected at boot.
+      - key: ALLOWED_ORIGINS
+        sync: false
+
+      # --- non-secret defaults, committed on purpose so a deploy is reproducible
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DEBUG
+        value: "false"
+      # Model ids are configuration, not constants: Google retires ids on a
+      # schedule and a retired id makes every request fail with a 404. Override
+      # these in the dashboard rather than editing code.
+      - key: GEMINI_CHAT_MODEL
+        value: gemini-3.5-flash
+      - key: GEMINI_EMBEDDING_MODEL
+        value: models/gemini-embedding-001
+      # Lower than the application default of 4: with 0.1 CPU and 512 MB, two
+      # concurrent pipelines already saturate the instance, and the cap is what
+      # keeps a burst from pushing the container into an out-of-memory restart.
+      - key: MAX_CONCURRENT_PIPELINES
+        value: "2"
+      # tmpfs on Render, so it counts against RAM and disappears on restart -
+      # which is fine, the index is a cache and is rebuilt on the next miss.
+      - key: INDEX_CACHE_DIR
+        value: /tmp/wicketwise-index
+      # PORT is injected by Render (10000 by default) and the Dockerfile's CMD
+      # reads it, so it is deliberately NOT set here.

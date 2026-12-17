@@ -1,0 +1,43 @@
+# Docker build context filter for python_backend/Dockerfile.
+#
+# The backend image is built from the REPOSITORY ROOT, because the app is
+# imported as the package `python_backend.main` and the package directory has to
+# sit inside the working directory. The root context would otherwise carry
+# node_modules, .next and the virtualenv, so this file is an allowlist: ignore
+# everything, re-include the backend, then prune what must not ship.
+#
+# There is deliberately no python_backend/.dockerignore - Docker only reads the
+# one next to the build context root, so a second file there would be silently
+# ignored and would mislead the next reader.
+
+# 1. Ignore every top-level entry (src/, node_modules/, .next/, .venv/, .git/,
+#    package.json, the Next.js configs, .env, .team/ ...).
+*
+
+# 2. Re-include the backend. Paths below the directory are not matched by the
+#    pattern above, so this one exception is enough to bring the whole tree in:
+#    python_backend/*.py, agents/, data/*.json and the 12 MB read-only
+#    wicketwise.db, which ships in the image as data so no paid disk is needed.
+!python_backend
+
+# 3. Prune from the backend what the runtime must not carry.
+#    Tests are WP8's and are run in CI, not in the image.
+python_backend/tests
+#    Byte-code and tool caches: stale .pyc files shadow edited sources, and the
+#    image sets PYTHONDONTWRITEBYTECODE anyway.
+python_backend/**/__pycache__
+python_backend/**/*.py[cod]
+python_backend/.ruff_cache
+python_backend/.pytest_cache
+python_backend/.mypy_cache
+#    Documentation and tooling config are build-time artefacts, not runtime ones.
+python_backend/**/*.md
+python_backend/pyproject.toml
+python_backend/requirements-dev.txt
+#    Never ship a real environment file, and never ship SQLite sidecars that a
+#    local run may have left beside the snapshot.
+python_backend/**/.env
+python_backend/**/.env.*
+python_backend/**/*.db-wal
+python_backend/**/*.db-shm
+python_backend/**/*.db-journal
