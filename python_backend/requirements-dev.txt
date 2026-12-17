@@ -1,0 +1,11 @@
+# WicketWise backend development dependencies - Python 3.12.
+#
+#   pip install -r python_backend/requirements-dev.txt
+#
+# Includes the runtime pins so one command gives a complete test environment.
+
+-r requirements.txt
+
+pytest==9.2.0
+httpx==0.29.0   # required by starlette.testclient, which the API tests use
+ruff==0.17.7    # linter and formatter; configured in pyproject.toml

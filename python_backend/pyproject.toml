@@ -1,0 +1,44 @@
+# Tooling configuration for the WicketWise FastAPI backend.
+#
+# This file deliberately declares no [project] table: the backend is deployed as
+# a plain source tree and its dependencies are installed with
+# `pip install -r requirements.txt`, not as a built distribution. Python 3.12 is
+# the supported runtime (see requirements.txt).
+#
+# ruff reads this file for every path under python_backend/, so both
+# `ruff check python_backend` and `ruff format python_backend` must be run from
+# the repository root.
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "UP",  # pyupgrade
+    "SIM", # flake8-simplify
+]
+
+[tool.ruff.lint.isort]
+# The backend is imported as `python_backend.*` from the repository root, which
+# is one level above this config file, so isort has to be told it is first-party.
+known-first-party = ["python_backend"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pytest.ini_options]
+# Paths are relative to the rootdir, which pytest sets to this file's directory
+# (python_backend/). Run the suite from the repository root with
+# `pytest python_backend/tests`, so `pythonpath = [".."]` puts the repo root on
+# sys.path and `import python_backend` resolves.
+testpaths = ["tests"]
+pythonpath = [".."]
+addopts = "-q"

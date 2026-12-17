@@ -1,0 +1,29 @@
+# WicketWise backend runtime dependencies - Python 3.12.
+#
+#   pip install -r python_backend/requirements.txt
+#
+# Every pin below requires Python >= 3.11; 3.12 is the deploy runtime. Test and
+# lint tooling lives in requirements-dev.txt and is not installed in production.
+
+fastapi==0.168.1
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+langchain-core==1.9.5
+langchain-google-genai==4.6.0
+
+# --- Deliberately NOT dependencies ------------------------------------------
+# langchain                  umbrella package; pulls langgraph, and nothing here
+#                            uses agents or graphs. Only langchain_core is used.
+# langchain-community        reachable only from the legacy LLMChain code that
+# langchain-classic          this rewrite deletes.
+# langchain-chroma, chromadb replaced by langchain_core InMemoryVectorStore; no
+#                            chromadb release since 2026-05 and it drags
+#                            onnxruntime/sqlalchemy native wheels onto a 512 MB box.
+# python-dotenv              pydantic-settings reads .env natively via
+#                            SettingsConfigDict(env_file=...).
+# faiss-cpu                  imported only by the deleted Model_train_RAG.py.
+# typing, sqlite3            from the old README install line: sqlite3 is stdlib
+#                            with no PyPI distribution (that pip command aborts
+#                            and installs nothing) and `typing` on PyPI is a dead
+#                            pre-3.5 backport.
