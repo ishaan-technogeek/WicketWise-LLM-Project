@@ -1,18 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
-import { cn } from "@/lib/utils";
 
-// moved to page.tsx to avoid use client issues
-// export const metadata: Metadata = {
-//   title: 'WicketWise',
-//   description: 'Your personal AI IPL data assistant',
-// };
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { toast } from "@/hooks/use-toast";
 
 export default function Home() {
   const [isLogin, setIsLogin] = useState(true);
@@ -20,60 +15,73 @@ export default function Home() {
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-    const { toast } = useToast();
   const router = useRouter();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!isLogin && password !== confirmPassword) {
-            toast({
-                variant: "destructive",
-                title: "Error",
-                description: "Passwords do not match."
-            });
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Passwords do not match.",
+      });
       return;
     }
 
     // Simulate authentication
     if (isLogin) {
-            toast({
-                title: "Login Successful",
-                description: `Welcome back ${email}!`
-            });
+      toast({
+        title: "Login Successful",
+        description: `Welcome back ${email}!`,
+      });
       router.push("/dashboard");
     } else {
-            toast({
-                title: "Sign Up Successful",
-                description: "Please log in with your new credentials.",
-            });
+      toast({
+        title: "Sign Up Successful",
+        description: "Please log in with your new credentials.",
+      });
       setIsLogin(true);
     }
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-background">
+    <div className="flex min-h-screen items-center justify-center bg-background">
       <Card className="w-full max-w-md space-y-4">
         <CardHeader className="space-y-2">
-          <CardTitle>{isLogin ? "Login" : "Sign Up"}</CardTitle>
+          <CardTitle asChild>
+            <h1>{isLogin ? "Login" : "Sign Up"}</h1>
+          </CardTitle>
           <CardDescription>Enter your credentials to access WicketWise.</CardDescription>
         </CardHeader>
         <CardContent>
+          {/* Every control carries an id paired with a <Label htmlFor>, sr-only because the
+              design is placeholder-only. A placeholder is not an accessible name (fe-8). */}
           <form onSubmit={handleSubmit} className="space-y-4">
-            {!isLogin && (
+            {!isLogin ? (
               <div>
+                <Label htmlFor="full-name" className="sr-only">
+                  Full Name
+                </Label>
                 <Input
+                  id="full-name"
                   type="text"
+                  autoComplete="name"
                   placeholder="Full Name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   required
                 />
               </div>
-            )}
+            ) : null}
             <div>
+              <Label htmlFor="email" className="sr-only">
+                Email/Username
+              </Label>
               <Input
+                id="email"
                 type="email"
+                autoComplete="email"
                 placeholder="Email/Username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -81,25 +89,35 @@ export default function Home() {
               />
             </div>
             <div>
+              <Label htmlFor="password" className="sr-only">
+                Password
+              </Label>
               <Input
+                id="password"
                 type="password"
+                autoComplete={isLogin ? "current-password" : "new-password"}
                 placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
             </div>
-            {!isLogin && (
+            {!isLogin ? (
               <div>
+                <Label htmlFor="confirm-password" className="sr-only">
+                  Confirm Password
+                </Label>
                 <Input
+                  id="confirm-password"
                   type="password"
+                  autoComplete="new-password"
                   placeholder="Confirm Password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required
                 />
               </div>
-            )}
+            ) : null}
             <Button type="submit" className="w-full">
               {isLogin ? "Login" : "Sign Up"}
             </Button>
@@ -107,7 +125,7 @@ export default function Home() {
           <div className="text-sm text-muted-foreground">
             {isLogin ? (
               <>
-                Don't have an account?{" "}
+                Don&apos;t have an account?{" "}
                 <Button variant="link" onClick={() => setIsLogin(false)}>
                   Sign Up
                 </Button>
@@ -126,5 +144,3 @@ export default function Home() {
     </div>
   );
 }
-
-

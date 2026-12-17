@@ -1,12 +1,14 @@
 "use client";
 
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const ContactUs = () => {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>📞 Contact Us</CardTitle>
+        <CardTitle asChild>
+          <h2>📞 Contact Us</h2>
+        </CardTitle>
         <CardDescription>Get in touch with us for any queries or feedback.</CardDescription>
       </CardHeader>
       <CardContent>

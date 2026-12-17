@@ -2,72 +2,36 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useDashboardContext } from "@/contexts/dashboard-context";
-import { IplStats } from "@/services/ipl";
-
-const StatCard = ({ title, stats }: { title: string; stats: IplStats }) => {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        <p>Matches Played: {stats.matchesPlayed}</p>
-        <p>Runs Scored: {stats.runsScored}</p>
-        <p>Wickets Taken: {stats.wicketsTaken}</p>
-        <p>Batting Average: {stats.battingAverage}</p>
-      </CardContent>
-    </Card>
-  );
-};
 
 export const PastInsights = () => {
-  const { insights } = useDashboardContext();
+  const { insights, hydrated } = useDashboardContext();
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>📁 Past Insights</CardTitle>
+        <CardTitle asChild>
+          <h2>📁 Past Insights</h2>
+        </CardTitle>
       </CardHeader>
       <CardContent>
-        {insights.length === 0 ? (
+        {/* Saved results are prose written by the backend, so every type renders as text. The
+            old comparison branch tried to parse that prose as JSON, threw every single time and
+            showed "Error rendering comparison." instead (fe-13). */}
+        {!hydrated ? (
+          <p className="text-muted-foreground">Loading saved insights...</p>
+        ) : insights.length === 0 ? (
           <p>No saved insights yet.</p>
         ) : (
           <ul>
-            {insights.map((insight, index) => {
-              if (insight.type === "comparison") {
-                try {
-                  const { entity1, entity2, stats1, stats2 } = JSON.parse(insight.result);
-                  return (
-                    <li key={index} className="mb-4">
-                      <p className="font-semibold">{insight.query}</p>
-                      <div className="grid grid-cols-2 gap-4 mt-4">
-                        <StatCard title={`${entity1} Stats`} stats={stats1} />
-                        <StatCard title={`${entity2} Stats`} stats={stats2} />
-                      </div>
-                    </li>
-                  );
-                } catch (e) {
-                  return (
-                    <li key={index} className="mb-4">
-                      <p className="font-semibold">{insight.query}</p>
-                      <p>Error rendering comparison.</p>
-                      <p>{insight.result}</p>
-                    </li>
-                  );
-                }
-              } else {
-                return (
-                  <li key={index} className="mb-4">
-                    <p className="font-semibold">{insight.query}</p>
-                    <p>{insight.result}</p>
-                  </li>
-                );
-              }
-            })}
+            {insights.map((insight, index) => (
+              <li key={index} className="mb-4">
+                <p className="font-semibold">{insight.query}</p>
+                <p className="whitespace-pre-wrap">{insight.result}</p>
+              </li>
+            ))}
           </ul>
         )}
       </CardContent>
     </Card>
   );
 };
-

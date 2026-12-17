@@ -1,274 +1,325 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
-import { useRouter } from 'next/navigation';
+import { type ComponentType, useId, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-} from "@/components/ui/sidebar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+  Brain,
+  Contact2,
+  File,
+  Flame,
+  Info,
+  ListOrdered,
+  LogOut,
+  Moon,
+  Search,
+  Sun,
+  type LucideIcon,
+} from "lucide-react";
+import { useTheme } from "next-themes";
+
+import { AboutUs } from "@/components/AboutUs";
+import { ContactUs } from "@/components/ContactUs";
+import { GenerateSummary } from "@/components/GenerateSummary";
+import { HeadToHeadAnalyzer } from "@/components/HeadToHeadAnalyzer";
+import { PastInsights } from "@/components/PastInsights";
+import { PastQueries } from "@/components/PastQueries";
+import { QueryAnswering } from "@/components/QueryAnswering";
+import { WhatIfScenarios } from "@/components/WhatIfScenarios";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { GenerateSummary } from "@/components/GenerateSummary";
-import { HeadToHeadAnalyzer } from "@/components/HeadToHeadAnalyzer";
-import { QueryAnswering } from "@/components/QueryAnswering";
-import { WhatIfScenarios } from "@/components/WhatIfScenarios";
-import { ContactUs } from "@/components/ContactUs";
-import { AboutUs } from "@/components/AboutUs";
-import { PastInsights } from "@/components/PastInsights";
-import { PastQueries } from "@/components/PastQueries";
-import { LogOut, Contact2, Info, ListOrdered, Search, Brain, File, Flame, Moon, Sun } from "lucide-react";
-import { useTheme } from 'next-themes'
-import React from "react";
-import { DashboardProvider } from "@/contexts/dashboard-context";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import { DashboardProvider, useDashboardContext } from "@/contexts/dashboard-context";
 
+type NavItem = { name: string; component: ComponentType; icon: LucideIcon };
+type NavGroup = { label: string; items: NavItem[] };
 
-const features = [
-  { name: "Generate Summary", component: GenerateSummary, icon: Flame },
-  { name: "Head-to-Head Analyzer", component: HeadToHeadAnalyzer, icon: Search },
-  { name: "Query Answering", component: QueryAnswering, icon: ListOrdered },
-  { name: "What-If Scenarios", component: WhatIfScenarios, icon: Brain },
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: "History",
+    items: [
+      { name: "Past Insights", component: PastInsights, icon: File },
+      { name: "Past Queries", component: PastQueries, icon: ListOrdered },
+    ],
+  },
+  {
+    label: "Features",
+    items: [
+      { name: "Generate Summary", component: GenerateSummary, icon: Flame },
+      { name: "Head-to-Head Analyzer", component: HeadToHeadAnalyzer, icon: Search },
+      { name: "Query Answering", component: QueryAnswering, icon: ListOrdered },
+      { name: "What-If Scenarios", component: WhatIfScenarios, icon: Brain },
+    ],
+  },
+  {
+    label: "Support",
+    items: [
+      { name: "Contact Us", component: ContactUs, icon: Contact2 },
+      { name: "About Us", component: AboutUs, icon: Info },
+    ],
+  },
 ];
 
-const history = [
-  { name: "Past Insights", component: PastInsights, icon: File },
-  { name: "Past Queries", component: PastQueries, icon: ListOrdered },
-];
+// Built once at module load: selection used to resolve through three sequential Array.find calls
+// on every render (js-index-maps).
+const PANEL_BY_NAME = new Map<string, ComponentType>(
+  NAV_GROUPS.flatMap((group) =>
+    group.items.map((item): [string, ComponentType] => [item.name, item.component]),
+  ),
+);
 
-const support = [
-  { name: "Contact Us", component: ContactUs, icon: Contact2 },
-  { name: "About Us", component: AboutUs, icon: Info },
+const QUICK_START = [
+  "Generate Summary",
+  "Head-to-Head Analyzer",
+  "Query Answering",
+  "What-If Scenarios",
 ];
 
 export default function Dashboard() {
-  const [selectedFeature, setSelectedFeature] = useState<string | null>(null);
-  const router = useRouter();
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const handleFeatureClick = (featureName: string) => {
-    setSelectedFeature(featureName);
-  };
-
-  const handleLogout = () => {
-    router.push('/');
-  };
-
-  const renderFeatureComponent = useCallback(() => {
-    if (!selectedFeature) return null;
-
-    let feature = features.find((f) => f.name === selectedFeature);
-    if (!feature) feature = history.find((h) => h.name === selectedFeature);
-    if (!feature) feature = support.find((s) => s.name === selectedFeature);
-
-    if (!feature) return <div>Feature not found</div>;
-
-    return (
-      <div className="h-full">
-        <feature.component />
-      </div>
-    );
-  }, [selectedFeature]);
-
-  const toggleTheme = () => {
-    setTheme(theme === 'light' ? 'dark' : 'light');
-  };
-
   return (
     <DashboardProvider>
       <SidebarProvider>
-        <div className="flex min-h-screen bg-background">
-          <Sidebar className="w-64 border-r flex-shrink-0 z-20 h-full fixed top-0 left-0">
-            <SidebarHeader>
-              <h1 className="text-2xl font-semibold p-4">WicketWise</h1>
-            </SidebarHeader>
-            <SidebarContent className="mt-4">
-              <SidebarMenu>
-                <li className="px-4 py-2 font-semibold text-sm text-muted-foreground">History</li>
-                {history.map((item) => (
-                  <SidebarMenuItem key={item.name}>
-                    <SidebarMenuButton onClick={() => handleFeatureClick(item.name)} icon={item.icon}>
-                      {item.icon && <item.icon className="mr-2 h-4 w-4" />}
-                      {item.name}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-              <SidebarMenu>
-                <li className="px-4 py-2 font-semibold text-sm text-muted-foreground">Features</li>
-                {features.map((item) => (
-                  <SidebarMenuItem key={item.name}>
-                    <SidebarMenuButton onClick={() => handleFeatureClick(item.name)} icon={item.icon}>
-                      {item.icon && <item.icon className="mr-2 h-4 w-4" />}
-                      {item.name}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-              <SidebarMenu>
-                <li className="px-4 py-2 font-semibold text-sm text-muted-foreground">Support</li>
-                {support.map((item) => (
-                  <SidebarMenuItem key={item.name}>
-                    <SidebarMenuButton onClick={() => handleFeatureClick(item.name)} icon={item.icon}>
-                      {item.icon && <item.icon className="mr-2 h-4 w-4" />}
-                      {item.name}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarContent>
-            <SidebarFooter>
-            </SidebarFooter>
-          </Sidebar>
-
-          <div className="flex-1 flex flex-col md:ml-64">
-            <header className="flex items-center justify-between p-4 border-b bg-background z-10 fixed top-0 right-0 left-64">
-              <div className="flex-1 text-2xl font-semibold text-center">
-                {selectedFeature || "Welcome to WicketWise"}
-              </div>
-              {mounted && <ThemeToggle toggleTheme={toggleTheme} />}
-              <span className="mx-2"></span> {/* Added spacing here */}
-              <ProfileDropdown onLogout={handleLogout} />
-            </header>
-
-            <div className="p-4 h-full mt-16">
-              <main className="h-full">
-                {!selectedFeature ? (
-                  <div className="flex flex-col items-center justify-center h-full space-y-4">
-                    <h2 className="text-3xl font-semibold">Hi User!</h2>
-                    <p className="text-muted-foreground">Welcome to WicketWise – your personal IPL data assistant.</p>
-                    <div className="flex space-x-4">
-                      <Button onClick={() => handleFeatureClick("Generate Summary")}>Generate Summary</Button>
-                      <Button onClick={() => handleFeatureClick("Head-to-Head Analyzer")}>Head-to-Head</Button>
-                      <Button onClick={() => handleFeatureClick("Query Answering")}>Query Answering</Button>
-                      <Button onClick={() => handleFeatureClick("What-If Scenarios")}>What-If Scenarios</Button>
-                    </div>
-                  </div>
-                ) : (
-                  renderFeatureComponent()
-                )}
-              </main>
-            </div>
-          </div>
-        </div>
+        <DashboardShell />
       </SidebarProvider>
     </DashboardProvider>
   );
 }
 
-const ProfileDropdown = ({ onLogout }: { onLogout: () => void }) => {
+// Separate from Dashboard because it consumes the context that Dashboard provides.
+function DashboardShell() {
+  const [selectedFeature, setSelectedFeature] = useState<string | null>(null);
+  const router = useRouter();
+  const { clearHistory } = useDashboardContext();
+  const { setOpenMobile } = useSidebar();
+
+  // On mobile the sidebar is a Radix Sheet: without closing it the chosen panel stays behind a
+  // modal overlay, with <main> aria-hidden and the page inert (fe-7). Closing belongs in the
+  // click handler, not an effect (rerender-move-effect-to-event), and setOpenMobile is a no-op
+  // on desktop, so no breakpoint branching is needed.
+  const selectFeature = (name: string) => {
+    setSelectedFeature(name);
+    setOpenMobile(false);
+  };
+
+  const handleLogout = () => {
+    // Otherwise the next person on a shared machine reads the previous user's history (fe-15).
+    clearHistory();
+    router.push("/");
+  };
+
+  return (
+    <>
+      <Sidebar>
+        <SidebarHeader>
+          {/* Deliberately not a heading: the <h1> is the page title in the header. */}
+          <div className="p-4 text-2xl font-semibold">WicketWise</div>
+        </SidebarHeader>
+        <SidebarContent className="mt-4">
+          {NAV_GROUPS.map((group) => (
+            <SidebarGroup key={group.label}>
+              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+              <SidebarMenu>
+                {group.items.map((item) => {
+                  const isActive = selectedFeature === item.name;
+                  return (
+                    <SidebarMenuItem key={item.name}>
+                      <SidebarMenuButton
+                        onClick={() => selectFeature(item.name)}
+                        isActive={isActive}
+                        aria-current={isActive ? "page" : undefined}
+                      >
+                        <item.icon className="mr-2 h-4 w-4" />
+                        {item.name}
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroup>
+          ))}
+        </SidebarContent>
+      </Sidebar>
+
+      <div className="flex min-h-svh flex-1 flex-col">
+        {/* sticky, not fixed: a fixed header needs a hardcoded left offset duplicating
+            SIDEBAR_WIDTH plus a matching mt-16 on <main>, and the 64px guess is wrong as soon as
+            a long title wraps to two lines on a phone, hiding the top of the panel behind the
+            header (fe-7). In normal flow the sidebar gap div reserves the width for us. */}
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b bg-background p-4">
+          <SidebarTrigger className="md:hidden" />
+          <h1 className="flex-1 text-center text-2xl font-semibold">
+            {selectedFeature ?? "Welcome to WicketWise"}
+          </h1>
+          <ThemeToggle />
+          <ProfileDropdown onLogout={handleLogout} />
+        </header>
+
+        <main className="h-full p-4">
+          {selectedFeature === null ? (
+            <div className="flex h-full flex-col items-center justify-center space-y-4">
+              <h2 className="text-3xl font-semibold">Hi User!</h2>
+              <p className="text-muted-foreground">
+                Welcome to WicketWise - your personal IPL data assistant.
+              </p>
+              <div className="flex flex-wrap justify-center gap-4">
+                {QUICK_START.map((name) => (
+                  <Button key={name} onClick={() => selectFeature(name)}>
+                    {name === "Head-to-Head Analyzer" ? "Head-to-Head" : name}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <FeaturePanel name={selectedFeature} />
+          )}
+        </main>
+      </div>
+    </>
+  );
+}
+
+// A component rather than a useCallback that returns JSX: memoising a render function hides the
+// branch from React and memoises nothing (fe-20, fe-24).
+function FeaturePanel({ name }: { name: string }) {
+  const Panel = PANEL_BY_NAME.get(name);
+
+  if (!Panel) {
+    return <p>Feature not found.</p>;
+  }
+
+  return (
+    <div className="h-full">
+      <Panel />
+    </div>
+  );
+}
+
+function ProfileDropdown({ onLogout }: { onLogout: () => void }) {
   const [isEditing, setIsEditing] = useState(false);
   const [profile, setProfile] = useState({ name: "User", email: "user@example.com" });
-  const [tempProfile, setTempProfile] = useState({ ...profile });
+  const [tempProfile, setTempProfile] = useState(profile);
+  const nameId = useId();
+  const emailId = useId();
+
+  // Reset on open in the event handler, not an effect (rerender-move-effect-to-event): without
+  // it, edits discarded with Cancel reappeared the next time the dialog opened (fe-11).
+  const openEditor = () => {
+    setTempProfile(profile);
+    setIsEditing(true);
+  };
 
   const handleSave = () => {
-    setProfile({ ...tempProfile });
+    setProfile(tempProfile);
     setIsEditing(false);
   };
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-8 w-8 p-0 rounded-full">
-          <Avatar className="h-8 w-8">
-            <AvatarImage src="https://picsum.photos/id/11/50/50" alt={profile.name} />
-            <AvatarFallback>{profile.name.charAt(0)}</AvatarFallback>
-          </Avatar>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-56" align="end" forceMount>
-        <DropdownMenuItem onClick={() => setIsEditing(true)}>
-          View/Edit Profile
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={onLogout}>
-          <LogOut className="mr-2 h-4 w-4" />
-          Logout
-        </DropdownMenuItem>
-      </DropdownMenuContent>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="h-8 w-8 rounded-full p-0">
+            <Avatar className="h-8 w-8">
+              <AvatarImage src="https://picsum.photos/id/11/50/50" alt="" />
+              <AvatarFallback>{profile.name.charAt(0)}</AvatarFallback>
+            </Avatar>
+            <span className="sr-only">Open profile menu</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-56" align="end">
+          <DropdownMenuItem onSelect={openEditor}>View/Edit Profile</DropdownMenuItem>
+          <DropdownMenuItem onSelect={onLogout}>
+            <LogOut className="mr-2 h-4 w-4" />
+            Logout
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
-      {/* Profile Edit Dialog */}
-      {isEditing && (
-        <div className="fixed inset-0 z-50 overflow-auto bg-black bg-opacity-50 flex items-center justify-center">
-          <Card className="max-w-md w-full p-4">
-            <CardHeader>
-              <CardTitle>Edit Profile</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-4">
-              <div className="grid gap-2">
-                <label htmlFor="name" className="text-right text-sm font-medium leading-none">
-                  Name
-                </label>
-                <Input
-                  type="text"
-                  id="name"
-                  value={tempProfile.name}
-                  onChange={(e) => setTempProfile({ ...tempProfile, name: e.target.value })}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                />
-              </div>
-              <div className="grid gap-2">
-                <label htmlFor="email" className="text-right text-sm font-medium leading-none">
-                  Email
-                </label>
-                <Input
-                  type="email"
-                  id="email"
-                  value={tempProfile.email}
-                  onChange={(e) => setTempProfile({ ...tempProfile, email: e.target.value })}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                />
-              </div>
-              <div className="flex justify-end space-x-2">
-                <Button variant="secondary" onClick={() => setIsEditing(false)}>
-                  Cancel
-                </Button>
-                <Button onClick={handleSave}>Save Changes</Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-    </DropdownMenu>
+      {/* Radix Dialog, not a hand-rolled overlay: this brings dialog semantics, a focus trap,
+          focus restore and Esc-to-close for free (fe-11). */}
+      <Dialog open={isEditing} onOpenChange={setIsEditing}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Profile</DialogTitle>
+            <DialogDescription>
+              Update the name and email shown in WicketWise on this device.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor={nameId}>Name</Label>
+              <Input
+                id={nameId}
+                type="text"
+                value={tempProfile.name}
+                onChange={(e) => setTempProfile((prev) => ({ ...prev, name: e.target.value }))}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor={emailId}>Email</Label>
+              <Input
+                id={emailId}
+                type="email"
+                value={tempProfile.email}
+                onChange={(e) => setTempProfile((prev) => ({ ...prev, email: e.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setIsEditing(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleSave}>Save Changes</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
-};
-
-interface ThemeToggleProps {
-  toggleTheme: () => void;
 }
 
-const ThemeToggle: React.FC<ThemeToggleProps> = ({ toggleTheme }) => {
-  const { theme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+function ThemeToggle() {
+  // resolvedTheme, not theme: under enableSystem `theme` is "system", so the old
+  // `theme === "light" ? "dark" : "light"` made the first click a no-op (fe-4).
+  const { resolvedTheme, setTheme } = useTheme();
 
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  if (!mounted) {
-    return null;
-  }
-
+  // No `mounted` guard and no flicker: next-themes puts the class on <html> from an inline
+  // script before hydration, so CSS picks the right icon on the first paint
+  // (rendering-hydration-no-flicker).
   return (
-    <Button variant="ghost" className="h-8 w-8 p-0 rounded-full" onClick={toggleTheme}>
-      {theme === "light" ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+    <Button
+      variant="ghost"
+      className="h-8 w-8 rounded-full p-0"
+      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+    >
+      <Moon className="h-5 w-5 dark:hidden" />
+      <Sun className="hidden h-5 w-5 dark:block" />
       <span className="sr-only">Toggle dark mode</span>
     </Button>
   );
-};
+}
