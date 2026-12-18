@@ -1,0 +1,75 @@
+# HANDOFF — where this work stands and how to pick it up
+
+Last updated: 2026-12-18 · Branch: `refactor/coding-practices` (pushed to `origin`; `main` untouched) · No PR opened yet (owner said "not yet").
+
+## 1. The three goals and their status
+
+| Goal (owner's request) | Status |
+|---|---|
+| Improve frontend + backend coding practices (lead + junior team, skills from the web) | **Done and verified** — 8 work packages, 2 independent adversarial reviews, all review issues fixed. Two leftovers: CI workflow, README rewrite, LICENSE (§4 INT-1..3). |
+| Deploy + host for free | **Ready, not deployed.** Render (backend) + Vercel (frontend) configs are in the repo; blocked on owner accounts + keys (§3). |
+| Product-manager analysis of the business | **Done** — [docs/product-analysis.md](product-analysis.md). |
+| (Added later) Latest 2008–2026 data + a real RAG pipeline | **Planning in progress** — research + 3 candidate designs + judging done; design doc, roadmap/tasks, pre-mortem, knowledge doc and ADRs are being written to `docs/design/data-and-rag/`, `docs/planning/00-04`, `docs/KNOWLEDGE.md`, `docs/adr/`. Nothing implemented. |
+| (Added later) Light/dark + text-box issues, better navigation | **Audited and planned** — [docs/planning/05-frontend-ux-and-navigation.md](planning/05-frontend-ux-and-navigation.md) (22 tasks). Awaiting owner approval. Nothing implemented. |
+| (Added later) Free LLM key replacement | **Decided: Groq + new Gemini key** — [docs/planning/06-llm-provider.md](planning/06-llm-provider.md) (6 tasks). Nothing implemented. |
+
+## 2. Docs map
+
+| Doc | What it is |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Frontend + backend design patterns, and why files were deleted |
+| [planning/refactor/README.md](planning/refactor/README.md) | The lead engineer's refactor plan: target stack, architecture decisions, 8 work packages with status + commits, deferred items, risks ([plan.json](planning/refactor/plan.json) is the machine-readable original) |
+| [planning/refactor/audit-findings.md](planning/refactor/audit-findings.md) | 125 verified audit findings → which work package addressed each ([JSON with full evidence](planning/refactor/audit-findings.json)) |
+| [planning/05-frontend-ux-and-navigation.md](planning/05-frontend-ux-and-navigation.md) | Light/dark audit (measured), navigation design decision, FE-UX-1..6 / FE-NAV-1..16 tasks |
+| [design/navigation/](design/navigation/) | The current-state map and the two candidate navigation designs behind `05` |
+| [planning/06-llm-provider.md](planning/06-llm-provider.md) | Groq + Gemini decision, design sketch, LLM-1..6 tasks, owner actions |
+| [research/](research/) | LLM stack + LangChain migration (`llm-stack-2026-12.md`), free hosting (`free-hosting-2026-12.md`), free LLM providers (`free-llm-providers-2026-12.md`) |
+| [product-analysis.md](product-analysis.md) | PM analysis: verdict, market, competition, strategy, risks, 30/60/90 |
+| `design/data-and-rag/DESIGN.md`, `planning/00-04`, `planning/tasks.json`, `KNOWLEDGE.md`, `adr/` | **Being written** by the data/RAG planning workflow; will be committed when its critic pass finishes |
+
+## 3. Waiting on the owner (agents cannot do these)
+
+1. **Delete the two leaked Gemini keys** in Google AI Studio — Google does not auto-revoke them.
+2. New Google Cloud project → Gemini key restricted to *Generative Language API*; Groq account → API key.
+3. Render account → "New Blueprint" from this repo (uses `render.yaml`); set secrets `GOOGLE_API_KEY`, `GROQ_API_KEY` (after LLM-1), `API_SHARED_SECRET`, and `ALLOWED_ORIGINS` (only if the browser calls the backend directly — normally not needed).
+4. Vercel account → import repo (root directory = repo root, Node 24 from `engines`/`.nvmrc`); env `BACKEND_URL` = Render URL, `BACKEND_SHARED_SECRET` = same value as Render's `API_SHARED_SECRET` (`openssl rand -hex 32`).
+5. Approve (or edit) the navigation plan (`05`), the LLM tasks (`06`) and, when it lands, the data/RAG plan.
+6. Choose a LICENSE (MIT suggested) — needed for INT-3; Cricsheet data (if adopted) needs ODC-By attribution.
+
+## 4. Next up (ordered backlog)
+
+| Id | Task | Owner | Notes |
+|---|---|---|---|
+| INT-1 | GitHub Actions CI: backend `ruff check`, `ruff format --check`, `pytest` on **Python 3.12**; frontend `npm ci`, `typecheck`, `lint`, `format:check`, `build` on Node from `.nvmrc`; no secrets needed (tests mock the LLM); add a secret scanner (e.g. gitleaks) | junior, lead reviews | From refactor WP8 (not done) |
+| INT-2 | README rewrite: what it is, architecture link, local setup (venv + npm), env vars, run/test commands, deploy steps, data attribution, simulated-auth disclaimer, Vercel Hobby non-commercial note | junior | From WP8; old README claims (`pip install sqlite3`, 22/51 accuracy table) must go |
+| INT-3 | LICENSE + data attribution | junior | Needs owner's licence choice |
+| LLM-1..6 | Groq provider + Gemini fallback/embeddings | lead/junior | `06` §5 |
+| FE-UX-1..6 | Quick fixes: input border tokens (→ 3.60:1 / 3.47:1), theme toggle on `/`, helper text, emoji headings, reduced motion | junior | `05` Phase 0 |
+| FE-NAV-1..16 | Route-based navigation | lead/junior | `05` Phases 1–3 |
+| DATA-* | Cricsheet 2008–2026 data + retrieval upgrade | per `planning/03-roadmap-and-tasks.md` | After owner approves the design |
+| D-1..4 | Deploy: Render blueprint → Vercel import → env wiring → smoke test (`/health`, one question per endpoint) → open PR | owner + lead | Needs §3 |
+
+## 5. How to resume locally (environment quirks on this machine)
+
+- **Python:** only 3.14 is installed; Docker/colima is not running. Use the project venv: `python3 -m venv .venv && .venv/bin/pip install -r python_backend/requirements-dev.txt`. Deploy target is **3.12** (Dockerfile); keep code 3.12-compatible.
+  - Checks: `.venv/bin/ruff check python_backend && .venv/bin/ruff format --check python_backend && .venv/bin/python -m pytest python_backend/tests` (546 tests, ~4 s, no network, no key).
+  - Run: `GOOGLE_API_KEY=… .venv/bin/uvicorn python_backend.main:app --port 8000` from the repo root.
+- **npm:** `~/.npmrc` points at a corporate JFrog mirror (needs a valid `npm login`); `registry.npmjs.org` is DNS-blocked on this network. Do not edit `~/.npmrc` or add a project `.npmrc`. Checks: `npm ci && npm run typecheck && npm run lint && npm run format:check && npm run build`.
+- **Node:** 24 LTS (`.nvmrc`, `engines: "24.x"`); Next pinned to **15.5.29**, React 18.
+- **Git identity:** repo-local `user.name ishaan-technogeek` + a credential helper using `GH_CONFIG_DIR=~/.config/gh-personal`. The global gh/`GITHUB_TOKEN` is a work account — never switch it. For gh on this repo: `env -u GITHUB_TOKEN -u GH_TOKEN GH_CONFIG_DIR=$HOME/.config/gh-personal gh …`.
+- **Local scratch (gitignored):** `.team/` (agent working files, Cricsheet download under `.team/cricsheet/`), `.claude/launch.json` (dev-server preview config, port 9002).
+
+## 6. Working agreements (from the owner)
+
+- **Plan before execution:** research → design with alternatives and trade-offs → planning docs → owner review → small tasks for small subagents. No jumping into implementation.
+- **Commit in small, logical, coherent chunks** (each commit should build); push only when the owner asks.
+- Lead engineer owns security/cross-cutting work and reviews every junior task before it is committed.
+- Keep a knowledge record of decisions and trade-offs (`KNOWLEDGE.md` + `adr/`, being written).
+
+## 7. Known gaps and risks
+
+- No end-to-end run with a real LLM yet (no valid key) — first deploy is the real integration test (LLM-6, D-4).
+- Model ids are research-derived and env-overridable; confirm in AI Studio / Groq console.
+- Gemini free tier ≈ 20 requests/day/model/project; Groq free tier is tokens-per-minute bound — expect ~1–2 questions/minute.
+- Render free sleeps after 15 min (~1 min cold start); the frontend timeout is sized for it.
+- The old keys remain in `main`'s git history; rotation (owner action 1) is the real fix.
