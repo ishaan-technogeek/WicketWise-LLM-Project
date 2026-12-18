@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-18",
+  "method": "Next dev server (port 9002) in the app browser preview; computed styles + WCAG relative-luminance contrast; theme switched via the app's own toggle (next-themes class strategy works).",
+  "fields": ["/ Email/Username", "/ Password", "Generate Summary textarea", "H2H Player 1", "H2H Player 2", "Query Answering input", "What-If input"],
+  "results": {
+    "text_contrast": {"light": 19.9, "dark": 19.06, "pass": true},
+    "placeholder_contrast": {"light": 6.51, "dark": 7.87, "pass": true},
+    "input_border_contrast": {"light": 1.24, "dark": 1.15, "required": 3.0, "pass": false, "wcag": "1.4.11 Non-text Contrast"},
+    "focus_ring": {"light": "2px gray-900 ring with offset, clearly visible", "dark": "rgb(212,212,212) ring 13.42:1", "pass": true},
+    "primary_button_dark_enabled": {"bg": "rgb(250,250,250)", "text_vs_bg": 17.0, "pass": true}
+  },
+  "root_cause": "globals.css tokens: dark --border/--input = 220 13% 11% (~1.15:1 vs 240 10% 3.9% background); light --input = gray-200 (229,231,235) ~1.24:1. Inputs use border-input with transparent/background fill.",
+  "other_findings": [
+    "No theme toggle on the landing/login page (only in the dashboard header).",
+    "Query Answering: large empty chat area with no empty state / example questions.",
+    "Helper text 'Enter at least 3 characters.' is static (shown even when valid).",
+    "Panel headings glue emoji to text ('📊Generate Summary'); emoji are announced by screen readers.",
+    "Card outlines in dark mode are very faint (decorative; acceptable but could be raised).",
+    "Features are switched via React state: no per-feature URL, no deep links/back button, no active route semantics beyond styling (deferred fe-19)."
+  ],
+  "good": ["Friendly error when backend not configured ('The analysis service is not configured.')", "Question kept in the input after a failed request", "Labelled fields, nav landmark, live region present"],
+  "screenshots": ["docs/planning/assets/ux-audit/dark-generate-summary.jpg", "docs/planning/assets/ux-audit/light-generate-summary-focused.jpg", "docs/planning/assets/ux-audit/dark-query-answering-error.jpg", "docs/planning/assets/ux-audit/dark-login.jpg"]
+}
