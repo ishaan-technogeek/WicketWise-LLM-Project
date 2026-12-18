@@ -61,9 +61,9 @@ Last updated: 2026-12-18 · Branch: `refactor/coding-practices` (pushed to `orig
 - **Node:** 24 LTS (`.nvmrc`, `engines: "24.x"`); Next pinned to **15.5.29**, React 18.
 - **Git identity:** repo-local `user.name ishaan-technogeek` + a credential helper using `GH_CONFIG_DIR=~/.config/gh-personal`. The global gh/`GITHUB_TOKEN` is a work account — never switch it. For gh on this repo: `env -u GITHUB_TOKEN -u GH_TOKEN GH_CONFIG_DIR=$HOME/.config/gh-personal gh …`.
 - **Local scratch (gitignored):** `.team/` (agent working files), `.claude/launch.json` (dev-server preview config, port 9002).
-- **Raw Cricsheet data** (referenced by the data/RAG docs and tasks as `.team/cricsheet/…`; not committed): re-create with
-  `mkdir -p .team/cricsheet && curl -sSo .team/cricsheet/ipl_csv2.zip https://cricsheet.org/downloads/ipl_csv2.zip && curl -sSo .team/cricsheet/people.csv https://cricsheet.org/register/people.csv && unzip -oq .team/cricsheet/ipl_csv2.zip -d .team/cricsheet/extract`
-  (snapshot used for planning: zip last-modified 2026-11-03, 1,243 matches, last match 2026-05-31; licence ODC-By 1.0 — attribution required).
+- **Raw Cricsheet data is committed** at `data/raw/cricsheet/2026-12-17/` (`ipl_csv2.zip` + `people.csv` + `LICENSE.txt` + `SHA256SUMS`; provenance and attribution in [data/raw/cricsheet/README.md](../data/raw/cricsheet/README.md)). Snapshot: archive last-modified 2026-11-03, 1,243 matches, last match 2026-05-31; licence ODC-By 1.0 — attribution required. Verify and extract into the gitignored work dir before running any data task:
+  `(cd data/raw/cricsheet/2026-12-17 && shasum -a 256 -c SHA256SUMS) && mkdir -p data/work/cricsheet && unzip -oq data/raw/cricsheet/2026-12-17/ipl_csv2.zip -d data/work/cricsheet/extract`
+  Not yet integrated into the app's database (still the legacy 2008–2016 `python_backend/wicketwise.db`).
 
 ## 6. Working agreements (from the owner)
 

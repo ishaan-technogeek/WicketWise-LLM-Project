@@ -8,9 +8,9 @@ Measurement spikes live in `/tmp/wicketwise-spike/` (`scripts/`, `out/`, `db/`) 
 - Hardware for timings: Apple M4 Pro / macOS 26.7.3, local SSD. **Render free is 0.1 CPU share, so every
   timing below is a lower bound** — treat wall-clock numbers as ratios between designs, not as production SLOs.
 - Sources (not re-downloaded):
-  - `/Users/ishaan_gupta@optum.com/WicketWise-LLM-Project/.team/cricsheet/ipl_csv2.zip`
-  - `/Users/ishaan_gupta@optum.com/WicketWise-LLM-Project/.team/cricsheet/extract/` (already unzipped)
-  - `/Users/ishaan_gupta@optum.com/WicketWise-LLM-Project/.team/cricsheet/people.csv`
+  - `/Users/ishaan_gupta@optum.com/WicketWise-LLM-Project/data/raw/cricsheet/2026-12-17/ipl_csv2.zip`
+  - `/Users/ishaan_gupta@optum.com/WicketWise-LLM-Project/data/work/cricsheet/extract/` (already unzipped)
+  - `/Users/ishaan_gupta@optum.com/WicketWise-LLM-Project/data/raw/cricsheet/2026-12-17/people.csv`
   - `/Users/ishaan_gupta@optum.com/WicketWise-LLM-Project/python_backend/wicketwise.db`
 
 ---

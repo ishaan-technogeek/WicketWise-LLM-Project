@@ -94,8 +94,8 @@ cd "$REPO"
 ```
 
 The Cricsheet inputs are **already downloaded — do not re-download them**:
-`.team/cricsheet/ipl_csv2.zip` (6.86 MB), `.team/cricsheet/people.csv` (1.2 MB) and the already-expanded
-`.team/cricsheet/extract/` (95 MB, 2,491 entries).
+`data/raw/cricsheet/2026-12-17/ipl_csv2.zip` (6.86 MB), `data/raw/cricsheet/2026-12-17/people.csv` (1.2 MB) and the already-expanded
+`data/work/cricsheet/extract/` (95 MB, 2,491 entries).
 
 **Isolated mode.** Downloaded archives are untrusted data, so Python that reads them runs with `-I`. But
 `-I` implies `-P` and `-E`: measured on this machine **[M]**, neither the script directory nor the
@@ -758,7 +758,7 @@ Acceptance criteria
 - A 304 returns `unchanged` and the pipeline exits 0 without rebuilding.
 - `grep -rn '@' python_backend/etl/fetch.py` shows no contact address in the User-Agent.
 
-Verify: `$PY -m pytest python_backend/tests -q` · `$PY -m ruff check python_backend && $PY -m ruff format --check python_backend` · `$PY -I -c "import hashlib,pathlib; p=pathlib.Path('.team/cricsheet/ipl_csv2.zip'); print(p.stat().st_size, hashlib.sha256(p.read_bytes()).hexdigest()[:12])"`
+Verify: `$PY -m pytest python_backend/tests -q` · `$PY -m ruff check python_backend && $PY -m ruff format --check python_backend` · `$PY -I -c "import hashlib,pathlib; p=pathlib.Path('data/raw/cricsheet/2026-12-17/ipl_csv2.zip'); print(p.stat().st_size, hashlib.sha256(p.read_bytes()).hexdigest()[:12])"`
 Commit: `feat(etl): add the conditional fetch stage with checksum-verified extraction`
 
 ---
@@ -803,12 +803,12 @@ Steps
 
 Acceptance criteria
 
-- `iter_deliveries` over `.team/cricsheet/ipl_csv2.zip`'s `all_matches.csv` yields 295,732 rows across 1,243 match ids with peak RSS under 50 MB (measure with `tracemalloc` or `resource.getrusage`).
+- `iter_deliveries` over `data/raw/cricsheet/2026-12-17/ipl_csv2.zip`'s `all_matches.csv` yields 295,732 rows across 1,243 match ids with peak RSS under 50 MB (measure with `tracemalloc` or `resource.getrusage`).
 - `iter_match_info` yields 1,243 match records and a registry of 964 people and 36 venues.
 - A fixture info file carrying a slash date produces an ISO `start_date`; a fixture with `version,2.5.0` raises.
 - No generator is ever wrapped in `list()` inside this module.
 
-Verify: `$PY -m pytest python_backend/tests -q` · `$PY -I python_backend/etl/build_db.py --stage stage --extract-dir .team/cricsheet/extract --people .team/cricsheet/people.csv --report` · `$PY -m ruff check python_backend && $PY -m ruff format --check python_backend`
+Verify: `$PY -m pytest python_backend/tests -q` · `$PY -I python_backend/etl/build_db.py --stage stage --extract-dir data/work/cricsheet/extract --people data/raw/cricsheet/2026-12-17/people.csv --report` · `$PY -m ruff check python_backend && $PY -m ruff format --check python_backend`
 Commit: `feat(etl): add streaming readers for the combined CSV and the per-match info files`
 
 ---
@@ -879,7 +879,7 @@ Acceptance criteria
 - `team_name` rows carry `first_season` and `last_season` so a rename is queryable.
 - A fabricated 20th team string makes the stage exit non-zero.
 
-Verify: `$PY -m pytest python_backend/tests -q` · `$PY -I python_backend/etl/build_db.py --stage dimensions --extract-dir .team/cricsheet/extract --report` · `$PY -m ruff check python_backend && $PY -m ruff format --check python_backend`
+Verify: `$PY -m pytest python_backend/tests -q` · `$PY -I python_backend/etl/build_db.py --stage dimensions --extract-dir data/work/cricsheet/extract --report` · `$PY -m ruff check python_backend && $PY -m ruff format --check python_backend`
 Commit: `feat(etl): add the venue and franchise dimensions with curated renames`
 
 ---
@@ -891,7 +891,7 @@ files: `python_backend/etl/players.py`, `python_backend/tests/test_etl_players.p
 Steps
 
 1. Identity is the Cricsheet `registry,people` id, never the scorecard name: 967 name strings map to 964 people, and Cricsheet's own `Arshad Khan (2)` shows its collision handling.
-2. Join `.team/cricsheet/people.csv` on that id for `full_name`, `key_cricinfo` and the other external ids; a registry id missing from `people.csv` is a warning with a count, not a crash.
+2. Join `data/raw/cricsheet/2026-12-17/people.csv` on that id for `full_name`, `key_cricinfo` and the other external ids; a registry id missing from `people.csv` is a warning with a count, not a crash.
 3. Populate `player_alias` with every scorecard-name variant and its `alias_kind` (`scorecard`, `full`, `initials`, `curated`).
 4. `batting_hand_id` and `bowling_style_id` default to the `'Unknown'` **row** in their lookup tables, never NULL (ADR-0012). Set `attr_source='unknown'` for those rows.
 5. Compute `appearances` per player from the squad rows — ETL-9's cross-check depends on it, and it is also the entity resolver's prior.
@@ -903,7 +903,7 @@ Acceptance criteria
 - Alias rows cover all 967 observed name strings.
 - `appearances` summed over players equals the squad-row count (27,909).
 
-Verify: `$PY -m pytest python_backend/tests -q` · `$PY -I python_backend/etl/build_db.py --stage players --extract-dir .team/cricsheet/extract --people .team/cricsheet/people.csv --report` · `$PY -m ruff check python_backend && $PY -m ruff format --check python_backend`
+Verify: `$PY -m pytest python_backend/tests -q` · `$PY -I python_backend/etl/build_db.py --stage players --extract-dir data/work/cricsheet/extract --people data/raw/cricsheet/2026-12-17/people.csv --report` · `$PY -m ruff check python_backend && $PY -m ruff format --check python_backend`
 Commit: `feat(etl): build the player and alias dimensions from the Cricsheet registry`
 
 ---
@@ -950,7 +950,7 @@ Acceptance criteria
 - Peak RSS for the whole build stays under 50 MB (nfr-6), measured and printed by the CLI.
 - The candidate file is never written in place over a published artifact.
 
-Verify: `$PY -I python_backend/etl/build_db.py --extract-dir .team/cricsheet/extract --people .team/cricsheet/people.csv --out /tmp/wicketwise-spike/candidate.db --manifest /tmp/wicketwise-spike/manifest.json --skip-fetch` · `$PY -m pytest python_backend/tests -q` · `$PY -I -c "import sqlite3; c=sqlite3.connect('/tmp/wicketwise-spike/candidate.db'); print([list(c.execute(f'SELECT COUNT(*) FROM {t}'))[0][0] for t in ('delivery','match','innings')])"`
+Verify: `$PY -I python_backend/etl/build_db.py --extract-dir data/work/cricsheet/extract --people data/raw/cricsheet/2026-12-17/people.csv --out /tmp/wicketwise-spike/candidate.db --manifest /tmp/wicketwise-spike/manifest.json --skip-fetch` · `$PY -m pytest python_backend/tests -q` · `$PY -I -c "import sqlite3; c=sqlite3.connect('/tmp/wicketwise-spike/candidate.db'); print([list(c.execute(f'SELECT COUNT(*) FROM {t}'))[0][0] for t in ('delivery','match','innings')])"`
 Commit: `feat(etl): load the fact and dimension tables deterministically`
 
 ---
@@ -997,7 +997,7 @@ Acceptance criteria
 - The gate never mutates the published artifact.
 - Exit codes are distinct per axis so CI can report which one failed.
 
-Verify: `$PY -I python_backend/etl/build_db.py --extract-dir .team/cricsheet/extract --people .team/cricsheet/people.csv --out /tmp/wicketwise-spike/candidate.db --manifest /tmp/wicketwise-spike/manifest.json --skip-fetch` · `$PY -m pytest python_backend/tests -q` · `cat /tmp/wicketwise-spike/manifest.json`
+Verify: `$PY -I python_backend/etl/build_db.py --extract-dir data/work/cricsheet/extract --people data/raw/cricsheet/2026-12-17/people.csv --out /tmp/wicketwise-spike/candidate.db --manifest /tmp/wicketwise-spike/manifest.json --skip-fetch` · `$PY -m pytest python_backend/tests -q` · `cat /tmp/wicketwise-spike/manifest.json`
 Commit: `feat(etl): add the fail-closed four-axis validation gate`
 
 ---
@@ -1030,7 +1030,7 @@ files: `python_backend/tests/fixtures/cricsheet-mini/`, `python_backend/tests/te
 
 Steps
 
-1. Build a fixture from two real matches — one pre-2016 and one post-2020 — by copying their `<id>.csv` and `<id>_info.csv` out of `.team/cricsheet/extract` and writing a matching mini `all_matches.csv` (header plus those two matches' rows, in the same order the archive uses).
+1. Build a fixture from two real matches — one pre-2016 and one post-2020 — by copying their `<id>.csv` and `<id>_info.csv` out of `data/work/cricsheet/extract` and writing a matching mini `all_matches.csv` (header plus those two matches' rows, in the same order the archive uses).
 2. Include a `people.csv` subset covering exactly the players in those two matches, and the Cricsheet `README.txt` and `LICENSE.txt` so the fixture carries its own attribution.
 3. Write the end-to-end test: run the whole pipeline against the fixture into `tmp_path`, assert the row counts, assert the manifest checksums are stable across two runs, and assert the gate's four axes all report on the fixture's own expected numbers.
 4. Keep the fixture under ~200 kB; this runs on every CI push.
@@ -1073,7 +1073,7 @@ files: `docs/etl/runbook.md`
 
 Steps
 
-1. Document the one command that builds the artifact from the committed sources, with the exact `.team/cricsheet/ipl_csv2.zip` / `.team/cricsheet/people.csv` paths and the `-I` note from ETL-1.
+1. Document the one command that builds the artifact from the committed sources, with the exact `data/raw/cricsheet/2026-12-17/ipl_csv2.zip` / `data/raw/cricsheet/2026-12-17/people.csv` paths and the `-I` note from ETL-1.
 2. Document refresh: `HEAD` with `If-Modified-Since` per artifact against the stored `Last-Modified`; there is **no published SLA**, so change is detected by hash, never by calendar; realistically 1–2 refreshes a year.
 3. Document the failure path: what a non-zero exit per axis means, where the candidate file went, and that the published artifact is still the previous one.
 4. Document the fetch etiquette rule as a standing policy, not a one-off: descriptive User-Agent with no personal contact details, one request per artifact per run, conditional requests, obey the stricter of robots and ToS, stop on 403/429.
@@ -1095,7 +1095,7 @@ files: `docs/etl/build-report.md`, `python_backend/etl/data/expected_counts.json
 
 Steps
 
-1. Run the full pipeline against `.team/cricsheet/ipl_csv2.zip` and `.team/cricsheet/people.csv` and record every number the design predicted: row counts per table, per-table checksums, peak RSS, wall time per stage, raw and gzipped artifact size, index build time.
+1. Run the full pipeline against `data/raw/cricsheet/2026-12-17/ipl_csv2.zip` and `data/raw/cricsheet/2026-12-17/people.csv` and record every number the design predicted: row counts per table, per-table checksums, peak RSS, wall time per stage, raw and gzipped artifact size, index build time.
 2. Put each measured number beside the design's predicted number in one table, with a delta column. A delta is a finding, not a rounding difference — explain every one.
 3. Freeze `expected_counts.json` from this run; the validation gate and CI read it.
 4. If the artifact exceeds ~12 MB gzipped, stop and raise it: DESIGN.md's commit-the-artifact decision is sized on 8.91 MB and escalates to a Release asset at 100 MB of history.
@@ -1106,7 +1106,7 @@ Acceptance criteria
 - `expected_counts.json` is the single source the gate reads; no count is duplicated in code.
 - The artifact is built, validated and gzipped end to end in one command.
 
-Verify: `$PY -I python_backend/etl/build_db.py --zip .team/cricsheet/ipl_csv2.zip --people .team/cricsheet/people.csv --out /tmp/wicketwise-spike/wicketwise.db --manifest /tmp/wicketwise-spike/manifest.json` · `cat docs/etl/build-report.md`
+Verify: `$PY -I python_backend/etl/build_db.py --zip data/raw/cricsheet/2026-12-17/ipl_csv2.zip --people data/raw/cricsheet/2026-12-17/people.csv --out /tmp/wicketwise-spike/wicketwise.db --manifest /tmp/wicketwise-spike/manifest.json` · `cat docs/etl/build-report.md`
 Commit: `docs(etl): record the measured full-build report and freeze expected counts`
 
 ---
@@ -1175,7 +1175,7 @@ Acceptance criteria
 - `gunzip -t` passes and the restored file's `table_checksums` match the manifest.
 - No index exists in the committed artifact (`SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'` is 0).
 
-Verify: `gunzip -t python_backend/data/wicketwise.db.gz && echo gz-ok` · `git cat-file -s $(git rev-parse HEAD:python_backend/data/wicketwise.db.gz)` · `diff <(unzip -p .team/cricsheet/ipl_csv2.zip LICENSE.txt) python_backend/data/LICENSE-cricsheet.txt && echo licence-identical`
+Verify: `gunzip -t python_backend/data/wicketwise.db.gz && echo gz-ok` · `git cat-file -s $(git rev-parse HEAD:python_backend/data/wicketwise.db.gz)` · `diff <(unzip -p data/raw/cricsheet/2026-12-17/ipl_csv2.zip LICENSE.txt) python_backend/data/LICENSE-cricsheet.txt && echo licence-identical`
 Commit: `feat(data): commit the Cricsheet-derived artifact with its licence and provenance`
 
 ---

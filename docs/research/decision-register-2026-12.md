@@ -727,7 +727,7 @@ Finding ids in the `why` column (`sec-1`, `be-13`, `llm-6`, `fe-10`, …) refer 
 
 ### PROC-7 — Treat downloaded data as untrusted; do not re-download
 - **Area:** process / data
-- **Decision:** `.team/cricsheet/ipl_csv2.zip` (Cricsheet CSV2, ODC-By 1.0 — 1,243 matches, 295,732 deliveries, last match 2026-05-31) and `.team/cricsheet/people.csv` are already on disk. Do not re-fetch. Keep each archive in its own directory, keep scripts elsewhere, and pass paths as arguments.
+- **Decision:** `data/raw/cricsheet/2026-12-17/ipl_csv2.zip` (Cricsheet CSV2, ODC-By 1.0 — 1,243 matches, 295,732 deliveries, last match 2026-05-31) and `data/raw/cricsheet/2026-12-17/people.csv` are already on disk. Do not re-fetch. Keep each archive in its own directory, keep scripts elsewhere, and pass paths as arguments.
 - **Why:** Re-downloading wastes bandwidth and can silently change the dataset mid-analysis (Cricsheet updates during a season). The isolation rule is the standard untrusted-archive precaution.
 - **Status:** `accepted` (in force)
 

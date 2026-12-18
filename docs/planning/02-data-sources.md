@@ -84,7 +84,7 @@ row is either a worse copy of it, a licence problem, or a 60-row fact lookup.
 
 Stephen Rushe's hand-curated archive. It wins on every axis that matters and loses on none.
 
-What the archive on disk actually contains **[M]** — `.team/cricsheet/extract/`, 2,489 entries:
+What the archive on disk actually contains **[M]** — `data/work/cricsheet/extract/`, 2,489 entries:
 
 | Component | Count | Bytes |
 |---|---|---|
@@ -539,7 +539,7 @@ natural moment to resolve them.
 ## 6. Provenance, pinning and refresh
 
 **Pinned inputs — the exact bytes this plan is written against** **[M]**. Nothing is re-downloaded;
-these are the local copies in `.team/cricsheet/`:
+these are the local copies in `data/raw/cricsheet/2026-12-17/`:
 
 | Artifact | Bytes | SHA-256 | Upstream `Last-Modified` **[FETCHED]** |
 |---|---|---|---|
@@ -620,6 +620,6 @@ Risks touched: **K1** confirmed by measurement and re-scoped in §3.2; **K4** de
 abstention path that §3.2 and ADR-0012 make possible; **K7** recorded in §5.1 and §8.7.
 
 **Measurement spikes.** Every **[M]** figure in this document is a read of files already on disk at
-`.team/cricsheet/` using `ls`, `stat`, `wc`, `shasum` and `gh repo view`, with no network fetch and
+`data/raw/cricsheet/2026-12-17/` using `ls`, `stat`, `wc`, `shasum` and `gh repo view`, with no network fetch and
 no project dependency created. Prior **[M-prior]** figures are reproducible from the same directory
 with the project venv; spike scratch space, per the process rule, is `/tmp/wicketwise-spike/`.

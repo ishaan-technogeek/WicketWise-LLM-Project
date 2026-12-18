@@ -26,7 +26,7 @@ Stephen Rushe's project. The only candidate that is simultaneously complete, cur
 
 ### Coverage **[MEASURED]**
 
-Measured against the already-downloaded `/.team/cricsheet/ipl_csv2.zip`:
+Measured against the already-downloaded `/data/raw/cricsheet/2026-12-17/ipl_csv2.zip`:
 
 | Metric | Value |
 |---|---|
@@ -487,4 +487,4 @@ No Gemini key is required for any ETL work, and none was used.
 | 19 | https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use | 2026-12-17 |
 | 20 | https://en.wikipedia.org/wiki/Indian_Premier_League | 2026-12-17 |
 
-**Measurement spikes** (throwaway, measurement-only, per the process rule): `/tmp/wicketwise-spike/`. All measurements above are reproducible by re-reading `/.team/cricsheet/extract/` with the project venv; no spike output is a project dependency.
+**Measurement spikes** (throwaway, measurement-only, per the process rule): `/tmp/wicketwise-spike/`. All measurements above are reproducible by re-reading `/data/work/cricsheet/extract/` with the project venv; no spike output is a project dependency.
