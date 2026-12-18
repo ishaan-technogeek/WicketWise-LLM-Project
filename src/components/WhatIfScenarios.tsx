@@ -1,76 +1,51 @@
-// app/components/WhatIfScenarios.tsx
-'use client';
+"use client";
 
-import { FormEvent, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useDashboardContext } from '@/contexts/dashboard-context';
-import { useToast } from '@/hooks/use-toast';
-import { analyzeWhatIf } from '@/ai/flows/what_if_scenarios';
+import { useState } from "react";
+
+import { analyzeWhatIf } from "@/app/actions/what-if";
+import { truncationNote } from "@/components/AiFeaturePanel";
+import { ChatPanel, type ChatMessage } from "@/components/ChatPanel";
+import { useDashboardContext } from "@/contexts/dashboard-context";
+import { useAiFeature } from "@/hooks/use-ai-feature";
+import { QUERY_MIN_LENGTH } from "@/lib/input-limits";
+
+const DISCLAIMER =
+  "This is a hypothetical analysis based on past data and trends. It is not a prediction or guarantee of actual outcomes.";
 
 export const WhatIfScenarios = () => {
-  const [messages, setMessages] = useState<{ sender: 'user' | 'ai'; text: string }[]>([]);
-  const [currentScenario, setCurrentScenario] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const { addQuery } = useDashboardContext();
-  const { toast } = useToast();
 
-  const handleAskScenario = async (e?: FormEvent) => {
-    e?.preventDefault();
-    const scenario = currentScenario.trim();
-    if (!scenario) return;
-
-    // Add user message
-    setMessages(msgs => [...msgs, { sender: 'user', text: scenario }]);
-
-    try {
-      const { summary } = await analyzeWhatIf({ scenario });
-      // Add AI response
-      setMessages(msgs => [...msgs, { sender: 'user', text: scenario }, { sender: 'ai', text: summary }]);
-      // Save to history
-      addQuery({ query: scenario, response: summary });
-      toast({ title: 'Scenario Saved', description: 'Scenario saved to your history.' });
-    } catch (err: any) {
-      toast({ variant: 'destructive', title: 'Error', description: err.message });
-    } finally {
-      setCurrentScenario('');
-    }
-  };
+  const { run, isPending, error } = useAiFeature({
+    action: analyzeWhatIf,
+    onSuccess: (data, input) => {
+      // One update appending the user turn and the answer together. The old
+      // version appended the scenario on submit and then again alongside the
+      // answer, so every transcript read user/user/ai (fe-21).
+      setMessages((prev) => [
+        ...prev,
+        { sender: "user", text: input.scenario },
+        { sender: "ai", text: data.summary, note: truncationNote(data) ?? undefined },
+      ]);
+      addQuery({ query: input.scenario, response: data.summary });
+    },
+  });
 
   return (
-    <Card className="space-y-4">
-      <CardHeader>
-        <CardTitle> What-If Scenarios</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="h-64 overflow-y-auto space-y-2">
-          {messages.map((message, idx) => (
-            <div
-              key={idx}
-              className={`p-2 rounded-md ${
-                message.sender === 'user'
-                  ? 'bg-secondary text-secondary-foreground self-end'
-                  : 'bg-muted text-muted-foreground self-start'
-              }`}
-            >
-              {message.text}
-            </div>
-          ))}
-        </div>
-
-        <form className="flex space-x-2" onSubmit={handleAskScenario}>
-          <Input
-            placeholder="Enter your hypothetical scenario"
-            value={currentScenario}
-            onChange={e => setCurrentScenario(e.target.value)}
-          />
-          <Button type="submit">Ask WicketWise</Button>
-        </form>
-
-        <p className="text-xs text-muted-foreground mt-4">
-          This is a hypothetical analysis based on past data and trends. It is not a prediction or guarantee of actual outcomes.
-        </p>
-      </CardContent>
-    </Card>
+    <ChatPanel
+      icon="🔮"
+      title="What-If Scenarios"
+      messages={messages}
+      placeholder="Enter your hypothetical scenario"
+      submitLabel="Ask WicketWise"
+      isPending={isPending}
+      minLength={QUERY_MIN_LENGTH}
+      error={error}
+      onSubmit={(text) => void run({ scenario: text })}
+      // Rendered unconditionally: the disclaimer it replaces came from a
+      // `needsDisclaimer` tool whose whole implementation was `return true`,
+      // registered as a model-visible tool and also called directly (fe-23).
+      footnote={DISCLAIMER}
+    />
   );
 };

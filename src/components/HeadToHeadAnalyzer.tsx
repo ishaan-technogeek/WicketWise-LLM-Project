@@ -1,113 +1,137 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { useId, useState } from "react";
+
+import { analyzeHeadToHead } from "@/app/actions/h2h";
+import { AiFeaturePanel, truncationNote } from "@/components/AiFeaturePanel";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useToast } from '@/hooks/use-toast';
-import { useDashboardContext } from '@/contexts/dashboard-context';
-import { headToHeadAnalyzer } from '@/ai/flows/head_to_head_analyzer';
+} from "@/components/ui/select";
+import { useDashboardContext } from "@/contexts/dashboard-context";
+import { useAiFeature } from "@/hooks/use-ai-feature";
+import { toast } from "@/hooks/use-toast";
+import { ENTITY_MIN_LENGTH } from "@/lib/input-limits";
+
+type CompareBy = "player" | "team";
+
+// The stored values are the backend's own `compare_by` literals, so nothing has
+// to translate a UI label into a wire value on submit.
+const COMPARE_OPTIONS: { value: CompareBy; label: string }[] = [
+  { value: "player", label: "Player vs Player" },
+  { value: "team", label: "Team vs Team" },
+];
 
 export const HeadToHeadAnalyzer = () => {
-  const [compareBy, setCompareBy] = useState<'Player vs Player' | 'Team vs Team'>('Player vs Player');
-  const [entity1, setEntity1] = useState('');
-  const [entity2, setEntity2] = useState('');
-  const [summary, setSummary] = useState<string | null>(null);
-  const { toast } = useToast();
+  const [compareBy, setCompareBy] = useState<CompareBy>("player");
+  const [entity1, setEntity1] = useState("");
+  const [entity2, setEntity2] = useState("");
+  // What the displayed comparison is actually about, captured on success.
+  const [resultFor, setResultFor] = useState("");
   const { addInsight } = useDashboardContext();
+  const compareById = useId();
+  const entity1Id = useId();
+  const entity2Id = useId();
+  const hintId = useId();
 
-  const handleCompareEntities = async () => {
-    if (!entity1 || !entity2) {
-      toast({ variant: 'destructive', title: 'Error', description: 'Please enter both entities.' });
+  const { run, isPending, error, data, reset } = useAiFeature({
+    action: analyzeHeadToHead,
+    onSuccess: (_data, input) => setResultFor(`${input.entity1} vs ${input.entity2}`),
+  });
+
+  // Collapsed the same way the action and the backend collapse it (see
+  // src/app/actions/shared.ts), so the saved comparison names the entities the
+  // way they were sent.
+  const first = entity1.trim().replace(/\s+/g, " ");
+  const second = entity2.trim().replace(/\s+/g, " ");
+
+  const handleSave = () => {
+    if (!data) {
       return;
     }
-
-    try {
-      const { summary } = await headToHeadAnalyzer({ entity1, entity2, compareBy });
-      setSummary(summary);
-    } catch (e: any) {
-      toast({ variant: 'destructive', title: 'Error', description: e.message });
-    }
-  };
-
-  const handleSaveComparison = () => {
-    if (summary) {
-      addInsight({
-        type: 'comparison',
-        query: `Comparison between ${entity1} and ${entity2}`,
-        result: summary,
-      });
-      toast({ title: 'Comparison Saved', description: 'Comparison saved to your history.' });
-    } else {
-      toast({ variant: 'destructive', title: 'Error', description: 'No comparison to save.' });
-    }
+    addInsight({ type: "comparison", query: resultFor, result: data.summary });
+    toast({ title: "Comparison saved", description: "Saved to your past insights." });
   };
 
   return (
-    <Card className="space-y-4">
-      <CardHeader>
-        <CardTitle>⚔️ Head-to-Head Analyzer</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <Select onValueChange={(value) => setCompareBy(value as 'Player vs Player' | 'Team vs Team')} defaultValue={compareBy}>
-          <SelectTrigger>
-            <SelectValue placeholder="Compare by:" />
+    <AiFeaturePanel
+      icon="⚔️"
+      title="Head-to-Head Analyzer"
+      isPending={isPending}
+      result={data?.summary ?? null}
+      note={truncationNote(data)}
+      error={error}
+      onSave={handleSave}
+      saveLabel="Save Comparison"
+    >
+      <div className="space-y-2">
+        <Label htmlFor={compareById}>Compare by</Label>
+        {/* Switching player/team invalidates the comparison on screen - it answers the other
+            question - so the result and any error are dropped with the hook's reset(). */}
+        <Select
+          value={compareBy}
+          onValueChange={(value) => {
+            setCompareBy(value as CompareBy);
+            reset();
+          }}
+        >
+          {/* id on the trigger, which is the focusable control the label names. */}
+          <SelectTrigger id={compareById}>
+            <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="Player vs Player">Player vs Player</SelectItem>
-            <SelectItem value="Team vs Team">Team vs Team</SelectItem>
+            {COMPARE_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
+      </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium mb-2">Entity 1</label>
-            <input
-              type="text"
-              placeholder="Enter Entity 1"
-              value={entity1}
-              onChange={(e) => setEntity1(e.target.value)}
-              className="w-full rounded-md border px-3 py-2 placeholder:text-muted-foreground focus:outline-none focus:ring-2 bg-white"
-
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-2">Entity 2</label>
-            <input
-              type="text"
-              placeholder="Enter Entity 2"
-              value={entity2}
-              onChange={(e) => setEntity2(e.target.value)}
-              className="w-full rounded-md border px-3 py-2 placeholder:text-muted-foreground focus:outline-none focus:ring-2 bg-white"
-
-            />
-          </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor={entity1Id}>{compareBy === "team" ? "Team 1" : "Player 1"}</Label>
+          <Input
+            id={entity1Id}
+            value={entity1}
+            placeholder={compareBy === "team" ? "e.g. Mumbai Indians" : "e.g. Virat Kohli"}
+            aria-describedby={hintId}
+            onChange={(e) => setEntity1(e.target.value)}
+          />
         </div>
+        <div className="space-y-2">
+          <Label htmlFor={entity2Id}>{compareBy === "team" ? "Team 2" : "Player 2"}</Label>
+          <Input
+            id={entity2Id}
+            value={entity2}
+            placeholder={compareBy === "team" ? "e.g. Chennai Super Kings" : "e.g. Rohit Sharma"}
+            aria-describedby={hintId}
+            onChange={(e) => setEntity2(e.target.value)}
+          />
+        </div>
+      </div>
 
-        <Button onClick={handleCompareEntities}>Compare Entities</Button>
+      <p id={hintId} className="text-xs text-muted-foreground">
+        Enter at least {ENTITY_MIN_LENGTH} characters per name.
+      </p>
 
-        {summary && (
-          <div className="mt-4 space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Comparison Result</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p>{summary}</p>
-              </CardContent>
-            </Card>
-            <Button variant="secondary" onClick={handleSaveComparison}>
-              Save Comparison
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      {/* Guarded against the same minimum the server schema enforces, so a
+          one-character name cannot spend a round trip on a rejection. */}
+      <Button
+        onClick={() => void run({ entity1: first, entity2: second, compareBy })}
+        disabled={
+          isPending || first.length < ENTITY_MIN_LENGTH || second.length < ENTITY_MIN_LENGTH
+        }
+      >
+        {isPending ? "Comparing..." : "Compare Entities"}
+      </Button>
+    </AiFeaturePanel>
   );
 };

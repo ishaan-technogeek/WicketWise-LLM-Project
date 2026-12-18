@@ -1,86 +1,85 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
+
+import { generateSummary } from "@/app/actions/summary";
+import { AiFeaturePanel, truncationNote } from "@/components/AiFeaturePanel";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useToast } from "@/hooks/use-toast";
-import { generateSummary } from "@/ai/flows/generate-summary";
 import { useDashboardContext } from "@/contexts/dashboard-context";
+import { useAiFeature } from "@/hooks/use-ai-feature";
+// The module-level toast, not useToast(): subscribing to the toast store would
+// re-render this panel whenever any toast opens or closes (rerender-defer-reads).
+import { toast } from "@/hooks/use-toast";
+// /summary takes the backend's `query` field, so this input carries the query
+// bound (3), not the entity bound - see src/app/actions/summary.ts.
+import { QUERY_MIN_LENGTH } from "@/lib/input-limits";
 
 export const GenerateSummary = () => {
   const [prompt, setPrompt] = useState("");
-  const [summary, setSummary] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-    const { toast } = useToast();
-    const { addInsight } = useDashboardContext();
+  // The entity the current result actually describes. Saving uses this rather
+  // than `prompt`, so editing the box after a result arrives cannot file the
+  // summary under a name it never answered.
+  const [resultFor, setResultFor] = useState("");
+  const { addInsight } = useDashboardContext();
+  const promptId = useId();
+  const hintId = useId();
 
-  const handleGenerateSummary = async () => {
-    setIsLoading(true);
-    try {
-      const result = await generateSummary({ entityName: prompt });
-      setSummary(result.summary);
-            toast({
-                title: "Summary Generated",
-                description: "Summary generated successfully.",
-            });
-    } catch (error: any) {
-            toast({
-                variant: "destructive",
-                title: "Error",
-                description: error.message || "Failed to generate summary.",
-            });
-      console.error("Error generating summary:", error);
-      setSummary("Error generating summary. Please try again.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const { run, isPending, error, data } = useAiFeature({
+    action: generateSummary,
+    onSuccess: (_data, input) => setResultFor(input.entityName),
+  });
 
-  const handleSaveSummary = () => {
-    if (summary) {
-      addInsight({
-        type: "summary",
-        query: prompt,
-        result: summary,
-      });
-      toast({
-        title: "Summary Saved",
-        description: "Summary saved to your history.",
-      });
-    } else {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "No summary to save.",
-      });
+  // Whitespace is collapsed the same way the action and the backend collapse it
+  // (see src/app/actions/shared.ts), so the entity saved into history reads
+  // exactly as the question that was asked.
+  const trimmed = prompt.trim().replace(/\s+/g, " ");
+
+  const handleSave = () => {
+    if (!data) {
+      return;
     }
+    // `data` is only ever a genuine result - the hook keeps errors in its own
+    // state and clears `data` at the start of every run - so an error string
+    // can no longer be saved as an insight (fe-19).
+    addInsight({ type: "summary", query: resultFor, result: data.summary });
+    toast({ title: "Summary saved", description: "Saved to your past insights." });
   };
 
   return (
-    <Card className="space-y-4">
-      <CardHeader>
-        <CardTitle>📊 Generate Summary</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <AiFeaturePanel
+      icon="📊"
+      title="Generate Summary"
+      isPending={isPending}
+      result={data?.summary ?? null}
+      note={truncationNote(data)}
+      error={error}
+      onSave={handleSave}
+      saveLabel="Save Summary"
+    >
+      <div className="space-y-2">
+        <Label htmlFor={promptId}>Player or team name</Label>
         <Textarea
-          placeholder="Enter player or team name"
+          id={promptId}
+          placeholder="e.g. Virat Kohli"
           value={prompt}
+          aria-describedby={hintId}
           onChange={(e) => setPrompt(e.target.value)}
         />
-        <Button onClick={handleGenerateSummary} disabled={isLoading}>
-          {isLoading ? "Generating..." : "Generate Summary"}
-        </Button>
-        {summary && (
-          <div className="mt-4">
-            <h3>Summary:</h3>
-            <p>{summary}</p>
-            <Button variant="secondary" onClick={handleSaveSummary}>
-              Save Summary
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+        <p id={hintId} className="text-xs text-muted-foreground">
+          Enter at least {QUERY_MIN_LENGTH} characters.
+        </p>
+      </div>
+      {/* Guards on the trimmed value against the same minimum the server schema
+          enforces, instead of spending the slowest pipeline in the app on input
+          it can already see will be rejected (fe-19). */}
+      <Button
+        onClick={() => void run({ entityName: trimmed })}
+        disabled={isPending || trimmed.length < QUERY_MIN_LENGTH}
+      >
+        {isPending ? "Generating..." : "Generate Summary"}
+      </Button>
+    </AiFeaturePanel>
   );
 };

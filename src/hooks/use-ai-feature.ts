@@ -6,10 +6,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // `useToast()` subscribes the caller to the whole toast store, so every feature panel would
 // re-render whenever any toast opens or closes (rerender-defer-reads).
 import { toast } from "@/hooks/use-toast";
+import type { ActionResult } from "@/lib/action-result";
 import { getErrorMessage } from "@/lib/utils";
 
-/** Result shape every server action in src/app/actions/ returns (WP7). */
-export type ActionResult<T> = { ok: true; data: T } | { ok: false; message: string };
+// Declared in @/lib/action-result, a module with no directive and no imports, because the server
+// action layer needs the same type and must not reach into a "use client" module for it. Re-exported
+// here so the frozen WP5 interface (`ActionResult` from this module) still holds.
+export type { ActionResult } from "@/lib/action-result";
 
 type UseAiFeatureOptions<TIn, TOut> = {
   action: (input: TIn) => Promise<ActionResult<TOut>>;
