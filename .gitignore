@@ -32,6 +32,8 @@ coverage/
 
 # --- Build artifacts and local caches ---------------------------------------------
 *.zip
+# ...except immutable, committed raw data snapshots (see data/README.md)
+!data/raw/**/*.zip
 /tmp-index/
 
 # --- Editor / OS --------------------------------------------------------------------
@@ -39,3 +41,6 @@ coverage/
 
 # --- Local agent/planning scratch (not part of the shipped project) -------------------
 .team/
+
+# --- Data scratch (extracted/derived working files; rebuild from data/raw) -----
+data/work/
