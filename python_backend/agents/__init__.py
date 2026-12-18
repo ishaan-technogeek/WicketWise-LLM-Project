@@ -15,6 +15,7 @@ what lets the composition root build everything once in the application lifespan
 and hand tests a seam to substitute fakes.
 """
 
+from python_backend.agents.budget import Deadline
 from python_backend.agents.dataset_selection import DatasetSelectionAgent
 from python_backend.agents.h2h_planner import H2HPlanner
 from python_backend.agents.hypothetical_analysis import HypotheticalAnalysisAgent
@@ -29,6 +30,7 @@ from python_backend.agents.what_if_planner import WhatIfPlanner
 
 __all__ = [
     "DatasetSelectionAgent",
+    "Deadline",
     "ExecutedQuery",
     "H2HPlanner",
     "HypotheticalAnalysisAgent",

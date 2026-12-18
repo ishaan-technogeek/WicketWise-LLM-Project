@@ -70,7 +70,7 @@ class HypotheticalAnalysisAgent:
                 :meth:`~python_backend.db.SelectResult.to_dicts`.
             what_if_scenario: The user's scenario, verbatim.
             max_rows: Rows to include in the prompt. Defaults to
-                ``settings.sql_max_rows``.
+                ``settings.prompt_max_rows``, like the formatter.
 
         Returns:
             The projection as prose.
@@ -78,7 +78,7 @@ class HypotheticalAnalysisAgent:
         Raises:
             UpstreamLLMError: If the model call fails.
         """
-        limit = get_settings().sql_max_rows if max_rows is None else max_rows
+        limit = get_settings().prompt_max_rows if max_rows is None else max_rows
         logger.debug("projecting a scenario from %d row(s)", len(rows))
         return invoke_text(
             self._chain,

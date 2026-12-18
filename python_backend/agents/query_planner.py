@@ -10,6 +10,7 @@ shared pipeline and lets typed errors reach the single exception handler.
 import logging
 import sqlite3
 
+from python_backend.agents.budget import Deadline
 from python_backend.agents.planner import Planner, PlanResult, SqlPipeline
 from python_backend.agents.result_formatting import ResultFormattingAgent
 from python_backend.schemas import QueryRequest
@@ -45,9 +46,11 @@ class QueryPlanner(Planner):
         Raises:
             WicketWiseError: On any deliberate failure.
         """
-        execution = self.pipeline.execute(request.query, conn)
+        deadline = Deadline()
+        execution = self.pipeline.execute(request.query, conn, deadline=deadline)
         row_count = len(execution.result.rows)
         logger.debug("query answered from %d row(s)", row_count)
+        deadline.check("result_formatting")
         summary = self.result_formatting.format_results(
             request.query,
             execution.result.to_dicts(),

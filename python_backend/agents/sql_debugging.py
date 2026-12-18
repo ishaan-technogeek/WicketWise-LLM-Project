@@ -33,10 +33,11 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 
+from python_backend.agents.budget import Deadline
 from python_backend.agents.text_to_sql import extract_sql
 from python_backend.db import SelectResult, assert_select_only, run_select
 from python_backend.errors import SqlGenerationError, SqlGuardError
-from python_backend.llm import invoke_text
+from python_backend.llm import DATA_BLOCK_RULES, invoke_text
 
 __all__ = ["ExecutedQuery", "SQLDebuggingAgent"]
 
@@ -50,6 +51,11 @@ SQL_REPAIR_PROMPT = ChatPromptTemplate.from_messages(
         (
             "system",
             "You repair SQLite SELECT statements for a read-only IPL cricket database.\n\n"
+            # This prompt is fed the generated statement, which routinely embeds
+            # user text the generator copied into a string literal
+            # (WHERE Player_Name = '<user text>'), so it needs the same framing
+            # as every other agent prompt.
+            "{data_rules}\n\n"
             "Database schema, authoritative - these are the only tables and columns that exist:\n"
             "{schema}\n\n"
             "Guidelines:\n"
@@ -65,7 +71,7 @@ SQL_REPAIR_PROMPT = ChatPromptTemplate.from_messages(
             "Statement that failed:\n{sql}\n\nSQLite reported:\n{error}\n\nCorrected statement:",
         ),
     ]
-)
+).partial(data_rules=DATA_BLOCK_RULES)
 """Fixed template. The statement and the SQLite message are values, so braces in them are harmless."""
 
 
@@ -105,21 +111,14 @@ class SQLDebuggingAgent:
         self.attempts = attempts
         self._chain = SQL_REPAIR_PROMPT | llm | StrOutputParser()
 
-    def _extract_sql(self, text: str) -> str:
-        """Return the statement in a repair reply.
-
-        Delegates to :func:`~python_backend.agents.text_to_sql.extract_sql` so
-        that generation and repair cannot drift apart in how they read a reply.
-
-        Args:
-            text: The raw repair reply.
-
-        Returns:
-            The captured statement, or an empty string.
-        """
-        return extract_sql(text)
-
-    def debug_sql(self, sql_query: str, connection: sqlite3.Connection, schema_text: str) -> ExecutedQuery:
+    def debug_sql(
+        self,
+        sql_query: str,
+        connection: sqlite3.Connection,
+        schema_text: str,
+        *,
+        deadline: Deadline | None = None,
+    ) -> ExecutedQuery:
         """Execute ``sql_query``, repairing it on genuine SQL errors.
 
         Args:
@@ -128,6 +127,9 @@ class SQLDebuggingAgent:
             connection: A connection from
                 :func:`~python_backend.db.read_only_connection`.
             schema_text: Rendered schema, shown to the model when repairing.
+            deadline: The request's wall-clock budget. Checked before each
+                repair call, so a request that has already spent its time stops
+                buying more round trips instead of adding two.
 
         Returns:
             The statement that ran and its result. ``result.rows`` may be empty:
@@ -137,7 +139,8 @@ class SQLDebuggingAgent:
             SqlGuardError: If the *generated* statement is not a single
                 read-only SELECT. Repair cannot fix a guard rejection, so it is
                 not retried.
-            SqlExecutionError: If the watchdog aborts the statement.
+            SqlExecutionError: If the watchdog aborts the statement or the
+                request budget runs out before a repair.
             UpstreamLLMError: If a repair call fails.
             SqlGenerationError: If every attempt failed with a SQL error. The
                 SQLite message is kept in ``detail`` for the logs only; it names
@@ -168,6 +171,8 @@ class SQLDebuggingAgent:
                 logger.info("attempt %d/%d failed: %s", attempt + 1, self.attempts + 1, error)
                 if attempt == self.attempts:
                     break
+                if deadline is not None:
+                    deadline.check("sql_repair")
                 repaired = self._repair(statement, error, schema_text)
                 if repaired is None:
                     break
@@ -204,7 +209,9 @@ class SQLDebuggingAgent:
         if reply.strip().upper() == GIVE_UP_SENTINEL:
             logger.info("model declined to repair the statement")
             return None
-        repaired = self._extract_sql(reply)
+        # extract_sql, shared with the generator, so the two cannot drift apart
+        # in how they read a reply.
+        repaired = extract_sql(reply)
         if not repaired:
             logger.warning("repair reply contained no statement")
             return None

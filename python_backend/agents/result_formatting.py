@@ -113,7 +113,9 @@ class ResultFormattingAgent:
             truncated: Whether the row cap discarded further rows.
             analysis: Optional what-if projection to fold into the answer.
             max_rows: Rows to include in the prompt. Defaults to
-                ``settings.sql_max_rows``.
+                ``settings.prompt_max_rows`` - a separate knob from the SQL
+                row cap, so raising SQL_MAX_ROWS does not silently multiply
+                token cost and latency on every request.
 
         Returns:
             The prose answer.
@@ -121,7 +123,7 @@ class ResultFormattingAgent:
         Raises:
             UpstreamLLMError: If the model call fails.
         """
-        limit = get_settings().sql_max_rows if max_rows is None else max_rows
+        limit = get_settings().prompt_max_rows if max_rows is None else max_rows
         note = (
             f"These are the first {min(len(rows), limit)} rows of a larger result set.\n"
             if truncated or len(rows) > limit

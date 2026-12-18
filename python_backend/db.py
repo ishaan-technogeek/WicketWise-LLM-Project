@@ -14,10 +14,13 @@ independent layers of defence. Each one is necessary; none is sufficient alone:
    every action except ``SQLITE_SELECT``, ``SQLITE_READ``, ``SQLITE_FUNCTION``
    and ``SQLITE_RECURSIVE``. This is what actually stops ``ATTACH DATABASE``,
    which a ``mode=ro`` connection otherwise executes happily.
-4. **Row cap and deadline** - every statement is wrapped in
-   ``SELECT * FROM (...) LIMIT ?`` and aborted by a progress-handler watchdog
-   once ``sql_timeout_ms`` elapses, so a model-authored cross join cannot pin
-   the container's single CPU or stream 136k rows into a prompt.
+4. **Row cap, byte cap and deadline** - every statement is wrapped in
+   ``SELECT * FROM (...) LIMIT ?``, each cell is bounded by
+   ``SQLITE_LIMIT_LENGTH`` (``sql_max_cell_bytes``) and the statement is aborted
+   by a progress-handler watchdog once ``sql_timeout_ms`` elapses. Without the
+   byte cap the other two are not enough: ``SELECT hex(zeroblob(120000000))``
+   is one row that completes in a fraction of the deadline and still allocates
+   more memory than the whole container has.
 
 An empty result set is a valid answer, not an error: the dataset stops at 2016,
 so "no rows" is routine and must not trigger an LLM repair round-trip.
@@ -55,7 +58,6 @@ __all__ = [
     "list_tables",
     "read_only_connection",
     "run_select",
-    "table_columns",
     "table_foreign_keys",
     "table_info",
 ]
@@ -81,6 +83,9 @@ _DENIED_SQL_FUNCTIONS = frozenset({"load_extension"})
 
 _INTROSPECTION_PRAGMAS = frozenset({"table_info", "table_xinfo", "foreign_key_list"})
 """Pragmas this module needs. Allowed only inside :func:`_introspection_scope`, never to generated SQL."""
+
+_INTERNAL_TABLE_PREFIX = "sqlite_"
+"""Prefix of SQLite's own tables. Readable only inside :func:`_introspection_scope`."""
 
 _ALLOWED_STATEMENT_PREFIXES = frozenset({"SELECT", "WITH"})
 
@@ -179,6 +184,16 @@ def _authorizer(action: int, arg1: str | None, arg2: str | None, _db_name: str |
     Returns:
         ``sqlite3.SQLITE_OK`` or ``sqlite3.SQLITE_DENY``.
     """
+    if action == sqlite3.SQLITE_READ and (arg1 or "").lower().startswith(_INTERNAL_TABLE_PREFIX):
+        # sqlite_master carries the DDL of all 21 tables, including the ones
+        # build_schema_context deliberately left out of this question's prompt.
+        # Those rows would otherwise flow into the formatter as "result rows",
+        # so an injected question could have the whole schema read back to the
+        # user. This module's own introspection opens the window explicitly.
+        if not _state.introspection:
+            logger.warning("sqlite authorizer denied a read of internal table %r", arg1)
+            return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK
     if action in _ALLOWED_AUTHORIZER_ACTIONS:
         if action == sqlite3.SQLITE_FUNCTION and (arg2 or "").lower() in _DENIED_SQL_FUNCTIONS:
             logger.warning("sqlite authorizer denied function %r", arg2)
@@ -226,8 +241,18 @@ def _was_interrupted(error: sqlite3.Error) -> bool:
 
 
 def _was_unauthorized(error: sqlite3.Error) -> bool:
-    """Return whether ``error`` came from the authorizer denying an action."""
-    return getattr(error, "sqlite_errorname", "") == "SQLITE_AUTH"
+    """Return whether ``error`` came from the authorizer denying an action.
+
+    Two shapes have to be recognised, because SQLite does not report them the
+    same way: a denied *action* raises ``SQLITE_AUTH`` ("not authorized"), while
+    a denied *function* raises ``SQLITE_ERROR`` ("not authorized to use
+    function: load_extension"). Matching only the first let a denied function
+    escape as a bare :class:`sqlite3.Error`, which the repair loop then spent up
+    to two Gemini calls trying to fix.
+    """
+    if getattr(error, "sqlite_errorname", "") == "SQLITE_AUTH":
+        return True
+    return "not authorized" in str(error).lower()
 
 
 def _split_statements(sql: str) -> list[tuple[str, str]]:
@@ -397,6 +422,10 @@ def read_only_connection(db_path: Path | None = None) -> Iterator[sqlite3.Connec
     try:
         connection.set_authorizer(_authorizer)
         connection.set_progress_handler(_progress_guard, PROGRESS_HANDLER_INSTRUCTIONS)
+        # The row cap bounds rows and the watchdog bounds time; neither bounds
+        # bytes. SQLite's own default here is 1 GB, so a single generated cell
+        # can out-allocate the whole 512 MB instance in a tenth of a second.
+        connection.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, get_settings().sql_max_cell_bytes)
         yield connection
     finally:
         connection.close()
@@ -466,31 +495,44 @@ def list_tables(connection: sqlite3.Connection) -> list[str]:
         SchemaError: If ``sqlite_master`` cannot be read.
     """
     try:
-        rows = connection.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
-        ).fetchall()
+        # This module's own read of sqlite_master, which the authorizer allows
+        # only inside the introspection window - generated SQL gets no such read.
+        with _introspection_scope():
+            rows = connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            ).fetchall()
     except sqlite3.Error as error:
         raise SchemaError(detail=f"cannot list tables: {error}") from error
     return [row[0] for row in rows]
 
 
-def _require_known_table(connection: sqlite3.Connection, table: str) -> None:
+def _require_known_table(connection: sqlite3.Connection, table: str, known: frozenset[str] | None = None) -> None:
     """Raise unless ``table`` is a real table in this database.
+
+    Args:
+        connection: A connection from :func:`read_only_connection`.
+        table: The name to check.
+        known: An already-computed table set. Passing it avoids a fresh
+            ``sqlite_master`` scan per call, which is what turned a five-table
+            selection into roughly 13 scans of the same catalogue on a 0.1-CPU
+            instance.
 
     Raises:
         SchemaError: If the name is unknown. Model output must never be
             interpolated into a pragma call without passing through here.
     """
-    if table not in list_tables(connection):
+    names = known if known is not None else frozenset(list_tables(connection))
+    if table not in names:
         raise SchemaError(detail=f"unknown table requested: {table!r}")
 
 
-def table_info(connection: sqlite3.Connection, table: str) -> list[ColumnInfo]:
+def table_info(connection: sqlite3.Connection, table: str, *, known: frozenset[str] | None = None) -> list[ColumnInfo]:
     """Return full column metadata for ``table``.
 
     Args:
         connection: A connection from :func:`read_only_connection`.
         table: Table name. Must appear in :func:`list_tables`.
+        known: An already-computed table set, to skip re-listing the catalogue.
 
     Returns:
         One :class:`ColumnInfo` per column, in declaration order.
@@ -498,7 +540,7 @@ def table_info(connection: sqlite3.Connection, table: str) -> list[ColumnInfo]:
     Raises:
         SchemaError: If the table is unknown or the pragma fails.
     """
-    _require_known_table(connection, table)
+    _require_known_table(connection, table, known)
     try:
         with _introspection_scope():
             rows = connection.execute(
@@ -513,28 +555,15 @@ def table_info(connection: sqlite3.Connection, table: str) -> list[ColumnInfo]:
     ]
 
 
-def table_columns(connection: sqlite3.Connection, table: str) -> list[str]:
-    """Return the column names of ``table``.
-
-    Args:
-        connection: A connection from :func:`read_only_connection`.
-        table: Table name. Must appear in :func:`list_tables`.
-
-    Returns:
-        Column names in declaration order.
-
-    Raises:
-        SchemaError: If the table is unknown or the pragma fails.
-    """
-    return [column.name for column in table_info(connection, table)]
-
-
-def table_foreign_keys(connection: sqlite3.Connection, table: str) -> list[ForeignKey]:
+def table_foreign_keys(
+    connection: sqlite3.Connection, table: str, *, known: frozenset[str] | None = None
+) -> list[ForeignKey]:
     """Return the declared foreign keys of ``table``.
 
     Args:
         connection: A connection from :func:`read_only_connection`.
         table: Table name. Must appear in :func:`list_tables`.
+        known: An already-computed table set, to skip re-listing the catalogue.
 
     Returns:
         One :class:`ForeignKey` per declared relationship. Rows whose target
@@ -544,7 +573,7 @@ def table_foreign_keys(connection: sqlite3.Connection, table: str) -> list[Forei
     Raises:
         SchemaError: If the table is unknown or the pragma fails.
     """
-    _require_known_table(connection, table)
+    _require_known_table(connection, table, known)
     try:
         with _introspection_scope():
             rows = connection.execute(

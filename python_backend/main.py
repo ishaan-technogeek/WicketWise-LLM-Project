@@ -9,10 +9,13 @@ in :func:`lifespan`, which runs when the server actually starts.
 Three properties this module is responsible for:
 
 * **No raw failure text ever reaches a client.** Exactly three exception
-  handlers plus one middleware produce every error body, and all four return the
-  same :class:`~python_backend.schemas.ErrorResponse` shape - a curated message,
-  a stable code and the request id. Generated SQL, SQLite messages, provider
-  payloads and tracebacks go to the log and only to the log.
+  handlers plus two middlewares produce every error body, and all of them return
+  the same :class:`~python_backend.schemas.ErrorResponse` shape - a curated
+  message, a stable code and the request id. Generated SQL, SQLite messages,
+  provider payloads and tracebacks go to the log and only to the log.
+* **An oversized body is refused before it is read.**
+  :class:`BodySizeLimitMiddleware` is the outermost layer, because FastAPI
+  otherwise buffers and parses the whole body before authentication runs.
 * **A failed request never returns 200.** Planners raise; nothing in this layer
   turns an exception into a successful-looking body.
 * **Correlation.** Every response carries ``X-Request-ID``; the same id appears
@@ -37,6 +40,7 @@ from pydantic import ValidationError
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from python_backend import __version__
 from python_backend.agents import (
@@ -90,7 +94,7 @@ from python_backend.schemas import (
     QueryRequest,
 )
 
-__all__ = ["app", "create_app", "lifespan", "router"]
+__all__ = ["BodySizeLimitMiddleware", "app", "create_app", "lifespan", "router"]
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +109,9 @@ INTERNAL_CODE = "internal"
 
 VALIDATION_CODE = "validation"
 """Error code for a request body FastAPI rejected."""
+
+PAYLOAD_TOO_LARGE_CODE = "payload_too_large"
+"""Error code for a request body rejected before it was read."""
 
 INTERNAL_MESSAGE = "An internal error occurred."
 """The only message an unanticipated failure may show a client."""
@@ -140,6 +147,7 @@ contract.
 _ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     400: {"model": ErrorResponse, "description": "The question could not be answered with a read-only query."},
     401: {"model": ErrorResponse, "description": "The x-api-key header is missing or wrong."},
+    413: {"model": ErrorResponse, "description": "The request body is larger than MAX_REQUEST_BYTES."},
     422: {"model": ErrorResponse, "description": "The request body failed validation."},
     500: {"model": ErrorResponse, "description": "Unexpected server error."},
     502: {"model": ErrorResponse, "description": "The language model or the generated query failed."},
@@ -333,6 +341,136 @@ async def request_context(
         reset_request_id(token)
 
 
+class BodySizeLimitMiddleware:
+    """Reject an oversized request body before anything buffers it.
+
+    This is raw ASGI rather than a ``BaseHTTPMiddleware`` dispatch function
+    because the whole point is to act *before* the body exists as an object.
+    FastAPI reads and JSON-parses the entire body while solving the route, which
+    happens before :func:`~python_backend.deps.require_api_key` runs and before
+    the 500-character ``QueryText`` constraint can apply - so an unauthenticated
+    POST of a few hundred megabytes is fully materialised in RAM and only then
+    answered with 401. On a 512 MB instance that is an out-of-memory kill, and
+    neither uvicorn nor Starlette caps it anywhere: ``Request.body()`` is an
+    uncapped accumulate-then-join loop.
+
+    Both framings are covered:
+
+    * a declared ``Content-Length`` over the cap is refused outright, so not one
+      byte of the body is read;
+    * a chunked body with no declared length is counted as it streams and cut
+      off at the same cap.
+
+    It is registered last, which makes it the outermost layer, so it also sits
+    outside CORS and the request-context middleware. That costs this one
+    response its CORS headers and its contextual request id - acceptable,
+    because the only intended caller is a server-side action, and the body still
+    carries the standard three-key envelope with a fresh id.
+    """
+
+    def __init__(self, app: ASGIApp, *, max_bytes: int) -> None:
+        """Bind the middleware to one byte cap.
+
+        Args:
+            app: The application to wrap.
+            max_bytes: Largest body accepted, from ``settings.max_request_bytes``.
+        """
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Pass the request through unless its body exceeds the cap."""
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        declared = _declared_content_length(scope)
+        if declared is not None and declared > self.max_bytes:
+            await self._reject(scope, send, declared)
+            return
+
+        received = 0
+        over_cap = False
+        started = False
+        answered = False
+
+        async def counting_receive() -> Message:
+            nonlocal received, over_cap
+            message = await receive()
+            if message["type"] != "http.request":
+                return message
+            received += len(message.get("body", b""))
+            if received > self.max_bytes:
+                over_cap = True
+                # Ending the stream here is what keeps the rest of the body out
+                # of memory; `guarded_send` turns whatever the application makes
+                # of the truncated read into the 413 this is really answering.
+                return {"type": "http.disconnect"}
+            return message
+
+        async def guarded_send(message: Message) -> None:
+            nonlocal started, answered
+            if not over_cap or started:
+                # `started` matters for an application that begins a response
+                # before reading the body: once response headers are out, a
+                # second ``http.response.start`` is an ASGI protocol violation,
+                # so the original response is let through rather than replaced.
+                started = started or message["type"] == "http.response.start"
+                await send(message)
+                return
+            if not answered:
+                answered = True
+                await self._reject(scope, send, received)
+
+        await self.app(scope, counting_receive, guarded_send)
+        if over_cap and not started and not answered:
+            # The application returned without producing a response at all.
+            await self._reject(scope, send, received)
+
+    async def _reject(self, scope: Scope, send: Send, size: int) -> None:
+        """Answer one oversized request with the standard error envelope."""
+        request_id = new_request_id()
+        logger.warning(
+            "rejected an oversized body on %s %s request_id=%s bytes>%d",
+            scope.get("method", "?"),
+            scope.get("path", "?"),
+            request_id,
+            self.max_bytes,
+        )
+        response = _error_response(
+            status=413,
+            detail=f"The request body is too large. The limit is {self.max_bytes} bytes.",
+            code=PAYLOAD_TOO_LARGE_CODE,
+            request_id=request_id,
+        )
+        await response(scope, _no_more_body, send)
+
+
+async def _no_more_body() -> Message:
+    """Stand in for ``receive`` when answering without reading the request."""
+    return {"type": "http.disconnect"}
+
+
+def _declared_content_length(scope: Scope) -> int | None:
+    """Return the request's declared body size, or ``None`` when it has none.
+
+    Args:
+        scope: The ASGI connection scope.
+
+    Returns:
+        The parsed ``Content-Length``, or ``None`` when the header is absent or
+        malformed. A malformed header is left to the HTTP layer rather than
+        guessed at here; the streaming counter still bounds the body.
+    """
+    for name, value in scope.get("headers", ()):
+        if name == b"content-length":
+            try:
+                return int(value)
+            except ValueError:
+                return None
+    return None
+
+
 # --- startup -----------------------------------------------------------------
 
 
@@ -494,12 +632,25 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = _resolve_settings()
     configure_logging(settings.log_level)
     logger.info(
-        "starting %s version=%s debug=%s workers=1 pipelines<=%d",
+        "starting %s version=%s debug=%s workers=1 pipelines<=%d auth=%s max_body=%dB budget=%.0fs",
         APP_TITLE,
         __version__,
         settings.debug,
         settings.max_concurrent_pipelines,
+        "on" if settings.auth_enabled else "OFF",
+        settings.max_request_bytes,
+        settings.request_budget_s,
     )
+    if not settings.auth_enabled:
+        # Failing open is a supported configuration - local development and the
+        # test suite rely on it - but it must never be a silent one. Unset on a
+        # public URL means every endpoint is reachable with no credential, and
+        # each POST spends ~111 embedding calls plus several Gemini calls on the
+        # owner's key. Rate limiting is a documented deferral; this is not.
+        logger.warning(
+            "API_SHARED_SECRET is unset - every endpoint is reachable without a credential. "
+            "Set it (and the same value as BACKEND_SHARED_SECRET on the frontend) for any deployment."
+        )
     verify_database(settings)
     logger.info("snapshot verified at %s", settings.db_path)
 
@@ -765,6 +916,14 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         max_age=600,
     )
     app.add_middleware(BaseHTTPMiddleware, dispatch=request_context)
+    # Added last, so it is the OUTERMOST layer and runs first: returning from
+    # here is what keeps an oversized body from ever being buffered. A cap taken
+    # from settings only when they resolve, falling back to the field default,
+    # because an unconfigured process must still import.
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=resolved.max_request_bytes if resolved else Settings.model_fields["max_request_bytes"].default,
+    )
 
     app.add_exception_handler(WicketWiseError, handle_wicketwise_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)

@@ -17,7 +17,10 @@ places at once:
 * **Retry budget.** Every client gets an explicit ``timeout``. The repair client
   gets ``max_retries=0`` whenever the application-level repair loop is enabled,
   so transport retries and semantic retries cannot multiply into ~18 calls for
-  one HTTP request.
+  one HTTP request. ``settings.llm_max_retries`` counts *retries*, while the
+  provider SDK counts total *attempts* including the first, so the value is
+  converted here - at the one boundary that talks to the SDK - rather than
+  leaving the setting off by one.
 * **Untrusted text.** :data:`DATA_BLOCK_RULES` and :func:`as_data_block` are the
   one agreed way to put user text in front of a model: fixed instructions stay
   in the system message and the user's words arrive as a *template variable*
@@ -102,8 +105,9 @@ def chat_model(
         deterministic: ``True`` pins ``temperature=0`` for SQL generation, table
             selection, entity extraction and SQL repair. ``False`` allows a
             little variation for prose answers.
-        max_retries: Overrides ``settings.llm_max_retries``. Pass ``0`` when an
-            application-level retry loop already covers this call.
+        max_retries: Overrides ``settings.llm_max_retries``. Counts retries
+            *after* the first attempt, so ``0`` means "call once" - pass it when
+            an application-level retry loop already covers this call.
         settings: Injected settings, for tests. Defaults to :func:`get_settings`.
 
     Returns:
@@ -111,19 +115,27 @@ def chat_model(
     """
     resolved = settings or get_settings()
     retries = resolved.llm_max_retries if max_retries is None else max_retries
+    # langchain-google-genai forwards max_retries to google-genai as
+    # HttpRetryOptions(attempts=...), which the SDK reads as the TOTAL attempt
+    # count including the first - stop_after_attempt(2) for a value of 2. So a
+    # setting that says "retries" has to be incremented here or it silently
+    # delivers one fewer than it promises. (0 is normalised to 1 attempt by the
+    # SDK, so the repair client's "no transport retries" still holds either way.)
+    attempts = retries + 1
     logger.debug(
-        "building chat client model=%s deterministic=%s timeout=%ss max_retries=%d",
+        "building chat client model=%s deterministic=%s timeout=%ss retries=%d attempts=%d",
         resolved.gemini_chat_model,
         deterministic,
         resolved.llm_timeout_s,
         retries,
+        attempts,
     )
     return ChatGoogleGenerativeAI(
         model=resolved.gemini_chat_model,
         api_key=resolved.google_api_key.get_secret_value(),
         temperature=0.0 if deterministic else CREATIVE_TEMPERATURE,
         timeout=resolved.llm_timeout_s,
-        max_retries=retries,
+        max_retries=attempts,
     )
 
 

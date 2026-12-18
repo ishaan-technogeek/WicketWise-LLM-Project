@@ -10,6 +10,7 @@ now belongs to the request, not to the planner.
 import logging
 import sqlite3
 
+from python_backend.agents.budget import Deadline
 from python_backend.agents.hypothetical_analysis import HypotheticalAnalysisAgent
 from python_backend.agents.planner import Planner, PlanResult, SqlPipeline
 from python_backend.agents.result_formatting import ResultFormattingAgent
@@ -54,11 +55,14 @@ class WhatIfPlanner(Planner):
         Raises:
             WicketWiseError: On any deliberate failure.
         """
-        execution = self.pipeline.execute(request.query, conn)
+        deadline = Deadline()
+        execution = self.pipeline.execute(request.query, conn, deadline=deadline)
         rows = execution.result.to_dicts()
         row_count = len(execution.result.rows)
         logger.debug("projecting a what-if from %d real row(s)", row_count)
+        deadline.check("hypothetical_analysis")
         projection = self.hypothetical_analysis.analyze(rows, request.query)
+        deadline.check("result_formatting")
         summary = self.result_formatting.format_results(
             request.query,
             rows,

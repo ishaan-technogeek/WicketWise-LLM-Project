@@ -153,10 +153,8 @@ class ErrorResponse(BaseModel):
 class HealthResponse(BaseModel):
     """The /health probe body."""
 
-    model_config = ConfigDict(
-        json_schema_extra={"examples": [{"status": "ok", "database": "ready", "version": "1.0.0"}]}
-    )
+    model_config = ConfigDict(json_schema_extra={"examples": [{"status": "ok", "database": "ok", "version": "1.0.0"}]})
 
     status: str = Field(description='"ok" when the service can answer requests.')
-    database: str = Field(description='"ready" when the read-only database opened and has the expected tables.')
+    database: str = Field(description='"ok" when the read-only database opened and has the expected tables.')
     version: str = Field(description="Backend package version.")

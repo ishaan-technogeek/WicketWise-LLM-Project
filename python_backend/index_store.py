@@ -16,6 +16,13 @@ embedding calls before the first request) and two more inside every ``/query``,
   the embedding model id, the output dimensionality and a fingerprint of the
   documents themselves. Change the client, the model, the dimensions or the
   corpus and the old dump is ignored rather than silently served.
+* **Checked, so it cannot be substituted.** The key lives in the *directory
+  name* and is derived from public inputs alone, so the path is predictable and
+  the name proves nothing about the contents. A loaded dump is therefore
+  verified against the corpus it claims to hold before it is used: these
+  documents become the few-shot "worked examples" in the SQL-generation prompt,
+  and on a shared developer machine anyone who wins the race to create the
+  directory would otherwise choose them. The dump is also written 0700.
 
 111 documents brute-force-scanned is microseconds, which is why Chroma - stale
 since 2026-05 and carrying onnxruntime and sqlalchemy native wheels - is gone.
@@ -139,7 +146,7 @@ def load_or_build(
             return cached
 
         path = _cache_path(name, fingerprint, resolved)
-        store = _load_dump(path, emb)
+        store = _load_dump(path, emb, docs)
         if store is None:
             logger.info("building index %s over %d document(s)", name, len(docs))
             store = InMemoryVectorStore.from_documents(docs, emb)
@@ -162,8 +169,49 @@ def reset_cache() -> None:
     logger.debug("in-process index cache cleared")
 
 
-def _load_dump(path: Path, emb: Embeddings) -> InMemoryVectorStore | None:
-    """Load a dumped index, or return ``None`` when there is nothing usable."""
+def _document_identity(document: Document) -> tuple[str, str, str]:
+    """Return the comparable identity of one document: id, text and metadata."""
+    return (
+        document.id or "",
+        document.page_content,
+        json.dumps(document.metadata, sort_keys=True, default=str),
+    )
+
+
+def _holds_corpus(store: InMemoryVectorStore, docs: list[Document]) -> bool:
+    """Return whether a loaded store really holds ``docs``.
+
+    The cache key is in the path, not in the dump, so the filename asserts
+    nothing about the contents. This compares the loaded documents against the
+    corpus the caller asked for, which is the claim the path is making.
+    Order-independent on purpose: a dump that round-trips the same documents in
+    a different order is still the right corpus, and treating that as a mismatch
+    would cost a full rebuild - ~111 embedding calls - on every process start.
+
+    Args:
+        store: The store just loaded from disk.
+        docs: The corpus the cache key was computed over.
+
+    Returns:
+        ``True`` when the contents match document for document.
+    """
+    loaded = sorted(
+        _document_identity(Document(id=entry.get("id"), page_content=entry["text"], metadata=entry["metadata"]))
+        for entry in store.store.values()
+    )
+    return loaded == sorted(_document_identity(document) for document in docs)
+
+
+def _load_dump(path: Path, emb: Embeddings, docs: list[Document]) -> InMemoryVectorStore | None:
+    """Load a dumped index, or return ``None`` when there is nothing usable.
+
+    Args:
+        path: Dump location, derived from the cache key.
+        emb: Embedding client the loaded vectors are attributed to.
+        docs: The corpus the dump is required to hold. A dump that holds
+            anything else is discarded rather than served, because these
+            documents end up in the SQL-generation prompt.
+    """
     if not path.is_file():
         logger.debug("no cached index at %s", path)
         return None
@@ -173,6 +221,19 @@ def _load_dump(path: Path, emb: Embeddings) -> InMemoryVectorStore | None:
         # A truncated or hand-edited dump must cost a rebuild, not a 500.
         logger.warning("ignoring unreadable index cache %s: %s", path, error)
         return None
+    try:
+        matches = _holds_corpus(store, docs)
+    except (AttributeError, KeyError, TypeError) as error:
+        logger.warning("ignoring index cache %s with an unexpected layout: %s", path, error)
+        return None
+    if not matches:
+        logger.warning(
+            "ignoring index cache %s: it holds %d document(s) that are not the %d-document corpus it is keyed for",
+            path,
+            len(store.store),
+            len(docs),
+        )
+        return None
     logger.info("loaded index cache %s with %d vector(s)", path, len(store.store))
     return store
 
@@ -180,6 +241,10 @@ def _load_dump(path: Path, emb: Embeddings) -> InMemoryVectorStore | None:
 def _write_dump(store: InMemoryVectorStore, path: Path) -> None:
     """Persist an index, tolerating a read-only or full cache directory."""
     try:
+        # Created here rather than left to store.dump, which would use the
+        # umask default (0755) and leave the dump world-readable and the
+        # directory squattable by another local user.
+        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         store.dump(str(path))
     except OSError as error:
         logger.warning("could not write index cache %s: %s", path, error)
@@ -218,10 +283,12 @@ def load_corpus_index(name: str, emb: Embeddings, *, settings: Settings | None =
 def build_index_cache() -> None:
     """Embed both corpora and write their dumps, then exit.
 
-    Run as ``python -m python_backend.index_store`` from the repository root. A
-    container build can call it so the first request does not pay for the ~111
-    embedding calls both corpora need; skipping it is safe, because the first
-    request builds the index itself.
+    Run as ``python -m python_backend.index_store`` from the repository root.
+    This is an operator convenience for warming a cache directory that survives,
+    not a build step: the image does not invoke it, because doing so would need
+    a real API key as a build argument. In the deployed container the cache
+    therefore starts empty and is built by the first analysis request, which is
+    what the lazy agent graph is designed for.
 
     Raises:
         ConfigError: If a corpus file is missing or invalid.

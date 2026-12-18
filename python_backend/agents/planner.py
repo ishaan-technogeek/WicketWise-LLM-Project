@@ -25,6 +25,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
+from python_backend.agents.budget import Deadline
 from python_backend.agents.dataset_selection import DatasetSelectionAgent
 from python_backend.agents.schema_cleaning import SchemaCleaningAgent
 from python_backend.agents.sql_debugging import ExecutedQuery, SQLDebuggingAgent
@@ -103,7 +104,14 @@ class SqlPipeline:
         self.text_to_sql = text_to_sql
         self.sql_debugging = sql_debugging
 
-    def execute(self, question: str, connection: sqlite3.Connection, *, entity: str | None = None) -> ExecutedQuery:
+    def execute(
+        self,
+        question: str,
+        connection: sqlite3.Connection,
+        *,
+        entity: str | None = None,
+        deadline: Deadline | None = None,
+    ) -> ExecutedQuery:
         """Answer one question with one executed statement.
 
         Args:
@@ -111,6 +119,9 @@ class SqlPipeline:
                 steer retrieval, so callers must not reduce it to a bare name.
             connection: A read-only connection.
             entity: Optional player or team name for the generator's entity slot.
+            deadline: The request's wall-clock budget, checked before each model
+                call. ``None`` starts a fresh one, so a direct caller is bounded
+                too; ``/h2h`` passes one instance so both directions share it.
 
         Returns:
             The statement that ran and its labelled result.
@@ -119,22 +130,36 @@ class SqlPipeline:
             SqlGenerationError: If no table the model named exists, or it
                 produced no statement, or every attempt failed.
             SqlGuardError: If the generated statement is not read-only SQL.
-            SqlExecutionError: If the watchdog aborted the statement.
+            SqlExecutionError: If the watchdog aborted the statement or the
+                request budget ran out.
             UpstreamLLMError: If a model call fails.
             SchemaError: If the schema cannot be read.
         """
-        known = list_tables(connection)
-        selected = self.dataset_selection.select_dataset(question, connection)
+        budget = deadline if deadline is not None else Deadline()
+        # One catalogue scan per request: list_tables is a full sqlite_master
+        # query, and the selection agent and the schema builder both need it.
+        known = frozenset(list_tables(connection))
+
+        budget.check("table_selection")
+        selected = self.dataset_selection.select_dataset(question, connection, known=known)
         cleaned = self.schema_cleaning.clean_tables(selected, known)
-        schema = build_schema_context(connection, cleaned)
+        schema = build_schema_context(connection, cleaned, known=known)
         if not schema:
+            # The names are computed here, not read off schema.dropped:
+            # clean_tables has already discarded everything unresolvable, so
+            # schema.dropped is empty in exactly the case this message explains.
+            unresolved = sorted(set(selected) - set(cleaned))
             raise SqlGenerationError(
-                detail=f"no requested table exists; model named {selected!r}, dropped {schema.dropped!r}"
+                detail=(
+                    f"no requested table exists; model named {selected!r}, "
+                    f"unresolved {unresolved!r}, dropped {schema.dropped!r}"
+                )
             )
 
         schema_text = schema.render()
         logger.debug("schema context for this question:\n%s", schema_text)
+        budget.check("sql_generation")
         statement = self.text_to_sql.generate_sql(question, schema_text, entity=entity)
         if not statement:
             raise SqlGenerationError(detail="model returned no statement for the question")
-        return self.sql_debugging.debug_sql(statement, connection, schema_text)
+        return self.sql_debugging.debug_sql(statement, connection, schema_text, deadline=budget)

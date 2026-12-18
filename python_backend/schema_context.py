@@ -95,7 +95,9 @@ def _primary_key_order(column: ColumnInfo) -> int:
     return column.primary_key_position
 
 
-def build_schema_context(connection: sqlite3.Connection, tables: Iterable[str]) -> SchemaContext:
+def build_schema_context(
+    connection: sqlite3.Connection, tables: Iterable[str], *, known: frozenset[str] | None = None
+) -> SchemaContext:
     """Collect the schema of the requested tables, discarding whatever is not real.
 
     Args:
@@ -105,6 +107,10 @@ def build_schema_context(connection: sqlite3.Connection, tables: Iterable[str]) 
             :meth:`~python_backend.agents.schema_cleaning.SchemaCleaningAgent.clean_tables`
             has canonicalised their casing. Duplicates are collapsed and the
             requested order is preserved.
+        known: The real table names, when the caller already has them. The
+            pipeline does, so passing it collapses the per-table
+            ``sqlite_master`` scans this function would otherwise trigger twice
+            per table.
 
     Returns:
         A :class:`SchemaContext` holding only tables that exist and have at
@@ -114,7 +120,7 @@ def build_schema_context(connection: sqlite3.Connection, tables: Iterable[str]) 
     Raises:
         SchemaError: If the table list or a pragma cannot be read at all.
     """
-    known = set(list_tables(connection))
+    names = known if known is not None else frozenset(list_tables(connection))
     verified: list[str] = []
     columns: dict[str, list[ColumnInfo]] = {}
     foreign_keys: dict[str, list[ForeignKey]] = {}
@@ -126,18 +132,18 @@ def build_schema_context(connection: sqlite3.Connection, tables: Iterable[str]) 
         if not table or table in seen:
             continue
         seen.add(table)
-        if table not in known:
+        if table not in names:
             # Defence in depth: the agent layer already canonicalises names, but
             # this function is the last stop before a pragma call.
             dropped.append(table)
             continue
-        table_columns_info = table_info(connection, table)
+        table_columns_info = table_info(connection, table, known=names)
         if not table_columns_info:
             dropped.append(table)
             continue
         verified.append(table)
         columns[table] = table_columns_info
-        foreign_keys[table] = table_foreign_keys(connection, table)
+        foreign_keys[table] = table_foreign_keys(connection, table, known=names)
 
     if dropped:
         logger.warning("dropped %d unusable table name(s) from the selection: %s", len(dropped), ", ".join(dropped))

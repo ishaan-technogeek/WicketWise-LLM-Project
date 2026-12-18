@@ -22,6 +22,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 
+from python_backend.agents.budget import Deadline
 from python_backend.agents.planner import Planner, PlanResult, SqlPipeline
 from python_backend.agents.result_formatting import ResultFormattingAgent
 from python_backend.errors import UpstreamLLMError
@@ -88,8 +89,10 @@ class SummaryPlanner(Planner):
         Raises:
             WicketWiseError: On any deliberate failure.
         """
+        deadline = Deadline()
         entity = self._extract_entity(request.query)
-        execution = self.pipeline.execute(request.query, conn, entity=entity)
+        execution = self.pipeline.execute(request.query, conn, entity=entity, deadline=deadline)
+        deadline.check("result_formatting")
         summary = self.result_formatting.format_results(
             request.query,
             execution.result.to_dicts(),

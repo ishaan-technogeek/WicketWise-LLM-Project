@@ -135,7 +135,9 @@ class DatasetSelectionAgent:
         self._retriever = vector_store.as_retriever(search_type="similarity", search_kwargs={"k": k})
         self._chain = TABLE_SELECTION_PROMPT | llm | StrOutputParser()
 
-    def select_dataset(self, query: str, connection: sqlite3.Connection) -> list[str]:
+    def select_dataset(
+        self, query: str, connection: sqlite3.Connection, *, known: frozenset[str] | None = None
+    ) -> list[str]:
         """Return the tables the model considers necessary for ``query``.
 
         Args:
@@ -143,6 +145,9 @@ class DatasetSelectionAgent:
                 in it are harmless.
             connection: A read-only connection, used only to list the real
                 tables offered to the model.
+            known: The real table names, when the caller already has them. The
+                pipeline does, and passing it saves a second full
+                ``sqlite_master`` scan in the same request.
 
         Returns:
             Table names exactly as the model wrote them, deduplicated by the
@@ -153,7 +158,7 @@ class DatasetSelectionAgent:
             UpstreamLLMError: If the model call fails.
             SqlGenerationError: If the reply is not a JSON array of strings.
         """
-        available = list_tables(connection)
+        available = sorted(known) if known is not None else list_tables(connection)
         retrieved = self._retriever.invoke(query)
         logger.debug("table selection retrieved %d example(s) for k=%d", len(retrieved), self.k)
         reply = invoke_text(

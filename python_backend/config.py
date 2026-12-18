@@ -16,6 +16,8 @@ Example:
 """
 
 import logging
+import os
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,8 +27,26 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 __all__ = ["Settings", "get_settings"]
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "wicketwise.db"
-# /tmp is deliberate: the index is a rebuildable cache and free-tier hosts give no persistent disk.
-DEFAULT_INDEX_CACHE_DIR = Path("/tmp/wicketwise-index")
+
+
+def _default_index_cache_dir() -> Path:
+    """Return a per-user cache directory under the system temporary directory.
+
+    The temporary directory is deliberate: the index is a rebuildable cache and
+    free-tier hosts give no persistent disk. The *uid suffix* is the security
+    part - a fixed, world-known path such as ``/tmp/wicketwise-index`` is owned
+    by whichever local user creates it first, and the dump it holds becomes the
+    few-shot examples injected into the SQL-generation prompt. On a shared
+    developer machine that is a prompt-injection foothold; per-user paths remove
+    the race. The deployed container is single-tenant and pins
+    ``INDEX_CACHE_DIR`` explicitly, so this default only governs local runs.
+    """
+    uid = getattr(os, "getuid", None)
+    suffix = f"-{uid()}" if uid is not None else ""
+    return Path(tempfile.gettempdir()) / f"wicketwise-index{suffix}"
+
+
+DEFAULT_INDEX_CACHE_DIR = _default_index_cache_dir()
 
 
 class Settings(BaseSettings):
@@ -63,7 +83,11 @@ class Settings(BaseSettings):
     # --- data --------------------------------------------------------------
     db_path: Path = Field(
         default=DEFAULT_DB_PATH,
-        validation_alias=AliasChoices("WICKETWISE_DB_PATH", "db_path"),
+        # Exactly one alias, deliberately. Adding "db_path" back would make
+        # case-insensitive matching accept DB_PATH again - the very collision the
+        # class docstring says the custom name avoids - so an unrelated sidecar
+        # exporting DB_PATH would repoint the snapshot and 503 every request.
+        validation_alias=AliasChoices("WICKETWISE_DB_PATH"),
         description="Absolute path to the read-only SQLite snapshot.",
     )
     index_cache_dir: Path = Field(
@@ -88,12 +112,37 @@ class Settings(BaseSettings):
         description="output_dimensionality for the embedding model; keeps the cached index small.",
     )
     llm_timeout_s: float = Field(default=30.0, gt=0, description="Per-request timeout for every Gemini call.")
-    llm_max_retries: int = Field(default=2, ge=0, description="Client-side retries per Gemini call.")
+    llm_max_retries: int = Field(
+        default=2,
+        ge=0,
+        description=(
+            "Client-side retries per Gemini call, not counting the first attempt. "
+            "python_backend.llm converts this to the SDK's total-attempt count."
+        ),
+    )
+    request_budget_s: float = Field(
+        default=55.0,
+        gt=0,
+        description=(
+            "Wall-clock budget for one request's model calls. Checked before each call, so it "
+            "bounds how many calls a request may start, not how long the last one runs."
+        ),
+    )
 
     # --- SQL execution -----------------------------------------------------
     sql_max_rows: int = Field(default=500, ge=1, description="Hard row cap applied to every generated SELECT.")
+    sql_max_cell_bytes: int = Field(
+        default=1_000_000,
+        ge=1_024,
+        description="SQLITE_LIMIT_LENGTH for generated SQL, bounding bytes per cell as the row cap bounds rows.",
+    )
     sql_timeout_ms: int = Field(default=2000, ge=1, description="Watchdog deadline for a single statement.")
     sql_repair_attempts: int = Field(default=2, ge=0, description="LLM repair attempts after a genuine SQL error.")
+    prompt_max_rows: int = Field(
+        default=50,
+        ge=1,
+        description="Rows serialised into a prompt. Separate from sql_max_rows so token cost is its own knob.",
+    )
 
     # --- retrieval ---------------------------------------------------------
     rag_k: int = Field(default=4, ge=1, description="Few-shot examples retrieved per prompt.")
@@ -107,6 +156,14 @@ class Settings(BaseSettings):
         default=4,
         ge=1,
         description="Cap on concurrently running planner pipelines, protecting a small container.",
+    )
+    max_request_bytes: int = Field(
+        default=64_000,
+        ge=1_024,
+        description=(
+            "Largest request body accepted, enforced before the body is buffered or authenticated. "
+            "Two orders of magnitude above the 500-character question the API actually takes."
+        ),
     )
 
     # --- observability -----------------------------------------------------

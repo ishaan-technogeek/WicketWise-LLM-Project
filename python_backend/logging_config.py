@@ -10,33 +10,36 @@ Two responsibilities:
   record with the id of the request being served, so the generic 500 body a
   client receives can be tied back to the traceback in the logs.
 
-``httpx``/``httpcore`` are pinned to WARNING on purpose: at INFO they log the
-full outbound Gemini request URL, which carries the API key as a query
-parameter.
+The HTTP client loggers are pinned to WARNING on purpose: at INFO each one logs
+a line per outbound Gemini request, which is noise this service does not need on
+a 0.1-CPU instance that already logs its own request lines. It is *not* a
+credential measure - google-genai sends the key in the ``x-goog-api-key``
+header, not in the URL. Both generations of the client are named, because the
+Gemini path in this dependency set runs on ``httpx2``/``httpcore2`` while
+Starlette's test client uses plain ``httpx``.
 
 Example:
     >>> configure_logging("DEBUG")
-    >>> with request_id_scope() as rid:          # doctest: +SKIP
-    ...     logging.getLogger(__name__).info("handling request")
+    >>> token = bind_request_id()                # doctest: +SKIP
+    >>> logging.getLogger(__name__).info("handling request")   # doctest: +SKIP
+    >>> reset_request_id(token)                  # doctest: +SKIP
 """
 
 import logging
 import logging.config
 import uuid
-from collections.abc import Iterator
-from contextlib import contextmanager
 from contextvars import ContextVar, Token
 
 from python_backend.errors import ConfigError
 
 __all__ = [
     "REQUEST_ID_HEADER",
+    "UNSET_REQUEST_ID",
     "RequestIdFilter",
     "bind_request_id",
     "configure_logging",
     "get_request_id",
     "new_request_id",
-    "request_id_scope",
     "reset_request_id",
 ]
 
@@ -96,24 +99,6 @@ def reset_request_id(token: Token[str]) -> None:
     _request_id.reset(token)
 
 
-@contextmanager
-def request_id_scope(request_id: str | None = None) -> Iterator[str]:
-    """Bind a request id for the duration of the block.
-
-    Args:
-        request_id: Id to bind, typically an inbound ``X-Request-ID``. A fresh
-            one is generated when omitted or blank.
-
-    Yields:
-        The bound request id.
-    """
-    token = bind_request_id(request_id)
-    try:
-        yield get_request_id()
-    finally:
-        reset_request_id(token)
-
-
 def configure_logging(level: str = "INFO") -> None:
     """Install the process-wide logging configuration.
 
@@ -151,9 +136,15 @@ def configure_logging(level: str = "INFO") -> None:
                 "uvicorn": {"level": normalised, "handlers": ["console"], "propagate": False},
                 "uvicorn.error": {"level": normalised, "handlers": ["console"], "propagate": False},
                 "uvicorn.access": {"level": normalised, "handlers": ["console"], "propagate": False},
-                # At INFO these log the outbound Gemini URL, which embeds the API key.
+                # One INFO line per outbound Gemini call, which duplicates this
+                # service's own request logging. google-genai 3.x talks over
+                # httpx2/httpcore2, so pinning only the original names left the
+                # noise in place; both generations are listed because the test
+                # client still uses plain httpx.
                 "httpx": {"level": "WARNING"},
                 "httpcore": {"level": "WARNING"},
+                "httpx2": {"level": "WARNING"},
+                "httpcore2": {"level": "WARNING"},
             },
             "root": {"level": normalised, "handlers": ["console"]},
         }

@@ -18,6 +18,7 @@ import logging
 import sqlite3
 from typing import Any
 
+from python_backend.agents.budget import Deadline
 from python_backend.agents.planner import Planner, PlanResult, SqlPipeline
 from python_backend.agents.result_formatting import ResultFormattingAgent
 from python_backend.errors import WicketWiseError
@@ -62,12 +63,15 @@ class H2HPlanner(Planner):
         rows: list[dict[str, Any]] = []
         truncated = False
         failures: list[WicketWiseError] = []
+        # One budget for the whole request: the two directions share it, rather
+        # than each being allowed the full worst case in turn.
+        deadline = Deadline()
 
         for first, second in ((request.entity1, request.entity2), (request.entity2, request.entity1)):
             label = f"{first} vs {second}"
             question = self._build_question(first, second, request.compare_by)
             try:
-                execution = self.pipeline.execute(question, conn)
+                execution = self.pipeline.execute(question, conn, deadline=deadline)
             except WicketWiseError as error:
                 # One direction of a head-to-head can legitimately have no answer.
                 logger.warning("head-to-head direction %r failed: %s", label, error.detail or error.message)
@@ -76,12 +80,20 @@ class H2HPlanner(Planner):
             truncated = truncated or execution.result.truncated
             direction_rows = execution.result.to_dicts()
             logger.debug("direction %r returned %d row(s)", label, len(direction_rows))
-            rows.extend({COMPARISON_COLUMN: label, **row} for row in direction_rows)
+            if direction_rows and COMPARISON_COLUMN in direction_rows[0]:
+                logger.warning("generated SQL produced a %r column; the direction label replaces it", COMPARISON_COLUMN)
+            # The label is applied AFTER **row, so a generated column that happens
+            # to be named `comparison` cannot overwrite the only thing telling the
+            # formatter which direction a row came from - which would leave both
+            # directions indistinguishable and let the prose attribute one
+            # entity's figures to the other.
+            rows.extend({**row, COMPARISON_COLUMN: label} for row in direction_rows)
 
         if len(failures) == 2:
             logger.error("both head-to-head directions failed")
             raise failures[0]
 
+        deadline.check("result_formatting")
         summary = self.result_formatting.format_results(
             self._build_question(request.entity1, request.entity2, request.compare_by),
             rows,
