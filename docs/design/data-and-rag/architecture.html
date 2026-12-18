@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WicketWise data and RAG - Architecture</title>
+  <!-- Self-contained rendering: system monospace stack, no web-font fetch.
+       The two scripts below are OPTIONAL and power only the PNG/PDF export
+       buttons; the diagram renders fully offline without them. -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+      background: #020617;
+      min-height: 100vh;
+      padding: 2rem;
+      color: white;
+    }
+    
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    
+    .header {
+      margin-bottom: 2rem;
+    }
+    
+    .header-row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 0.5rem;
+    }
+    
+    .pulse-dot {
+      width: 12px;
+      height: 12px;
+      background: #22d3ee;
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+    
+    .subtitle {
+      color: #94a3b8;
+      font-size: 0.875rem;
+      margin-left: 1.75rem;
+    }
+    
+    .diagram-container {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 1rem;
+      border: 1px solid #1e293b;
+      padding: 1.5rem;
+      overflow-x: auto;
+    }
+    
+    svg {
+      width: 100%;
+      min-width: 900px;
+      display: block;
+    }
+    
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin-top: 2rem;
+    }
+    
+    .card {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 0.75rem;
+      border: 1px solid #1e293b;
+      padding: 1.25rem;
+    }
+    
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    
+    .card-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet { background: #a78bfa; }
+    .card-dot.amber { background: #fbbf24; }
+    .card-dot.rose { background: #fb7185; }
+    
+    .card h3 {
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+    
+    .card ul {
+      list-style: none;
+      color: #94a3b8;
+      font-size: 0.75rem;
+    }
+    
+    .card li {
+      margin-bottom: 0.375rem;
+    }
+    
+    .footer {
+      text-align: center;
+      margin-top: 1.5rem;
+      color: #475569;
+      font-size: 0.75rem;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 0.5rem;
+      margin-left: auto;
+      flex-shrink: 0;
+      align-items: center;
+    }
+    .toolbar-toggle {
+      background: transparent;
+      border: none;
+      color: #475569;
+      cursor: pointer;
+      font-size: 1.25rem;
+      line-height: 1;
+      padding: 0.25rem 0.5rem;
+      border-radius: 0.375rem;
+      transition: color 0.2s, background 0.2s;
+    }
+    .toolbar-toggle:hover { color: #94a3b8; background: rgba(30, 41, 59, 0.5); }
+    .toolbar-actions {
+      display: none;
+      gap: 0.5rem;
+    }
+    .toolbar.expanded .toolbar-actions { display: flex; }
+    .toolbar-actions button {
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid #334155;
+      color: #94a3b8;
+      padding: 0.375rem 0.75rem;
+      border-radius: 0.375rem;
+      font-family: inherit;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .toolbar-actions button:hover {
+      background: rgba(51, 65, 85, 0.8);
+      color: white;
+      border-color: #475569;
+    }
+
+    @media print {
+      body { background: #020617; padding: 1rem; }
+      .toolbar { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="report-container">
+    <!-- Header -->
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>WicketWise - data and RAG architecture</h1>
+        <div class="toolbar">
+          <div class="toolbar-actions">
+            <button onclick="copyAsImage(this)">📋 Copy</button>
+            <button onclick="downloadPNG(this)">🖼️ PNG</button>
+            <button onclick="downloadPDF(this)">📄 PDF</button>
+          </div>
+          <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="Export options" aria-label="Export options">⋯</button>
+        </div>
+      </div>
+      <p class="subtitle">Recommended design (candidate B): a model-first star schema whose derived columns are the semantic layer, the whole schema stuffed into every call, and materialised rollups - not the watchdog - deciding the hot path. 2008-2026 - 1,243 matches - 295,732 deliveries.</p>
+    </div>
+
+    <!-- Main Diagram -->
+    <div class="diagram-container">
+      <svg viewBox="0 0 1360 850">
+        <!-- Definitions -->
+        <defs>
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+          </marker>
+          <marker id="arrowviolet" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#a78bfa" />
+          </marker>
+          <marker id="arrowamber" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fbbf24" />
+          </marker>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+          </pattern>
+        </defs>
+
+        <!-- Background Grid -->
+        <rect width="100%" height="100%" fill="url(#grid)" />
+
+        <!-- ============ ARROWS FIRST, so they paint BEHIND the boxes ============ -->
+        <line x1="136" y1="200.0" x2="146" y2="200.0" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="144" y="192" fill="#e2e8f0" font-size="9" font-weight="600" text-anchor="middle">1</text>
+        <line x1="268" y1="200.0" x2="286" y2="200.0" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="280" y="192" fill="#e2e8f0" font-size="9" font-weight="600" text-anchor="middle">2</text>
+        <line x1="408" y1="200.0" x2="418" y2="200.0" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="416" y="192" fill="#e2e8f0" font-size="9" font-weight="600" text-anchor="middle">3</text>
+        <line x1="540" y1="200.0" x2="550" y2="200.0" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="548" y="192" fill="#e2e8f0" font-size="9" font-weight="600" text-anchor="middle">4</text>
+        <line x1="672" y1="200.0" x2="682" y2="200.0" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="680" y="192" fill="#e2e8f0" font-size="9" font-weight="600" text-anchor="middle">5</text>
+        <line x1="804" y1="200.0" x2="814" y2="200.0" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="812" y="192" fill="#e2e8f0" font-size="9" font-weight="600" text-anchor="middle">6</text>
+        <line x1="936" y1="200.0" x2="946" y2="200.0" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="944" y="192" fill="#e2e8f0" font-size="9" font-weight="600" text-anchor="middle">7</text>
+        <line x1="1068" y1="200.0" x2="1078" y2="200.0" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="1076" y="192" fill="#e2e8f0" font-size="9" font-weight="600" text-anchor="middle">8</text>
+        <line x1="1200" y1="200.0" x2="1210" y2="200.0" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="1208" y="192" fill="#e2e8f0" font-size="9" font-weight="600" text-anchor="middle">9</text>
+        <path d="M 878 165 L 878 131 L 1065 131 L 1065 104" fill="none" stroke="#fbbf24" stroke-width="1.2" marker-end="url(#arrowamber)"/>
+        <path d="M 1278 165 L 1278 131 L 1065 131 L 1065 104" fill="none" stroke="#fbbf24" stroke-width="1.2" marker-end="url(#arrowamber)"/>
+        <text x="878" y="125" fill="#fbbf24" font-size="8" text-anchor="middle">chat x2 + embed x1</text>
+        <path d="M 1010 235 L 1010 261 L 878 261 L 878 241" fill="none" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/>
+        <text x="944" y="275" fill="#94a3b8" font-size="8" text-anchor="middle">repair x2, then refuse</text>
+        <line x1="746" y1="235" x2="746" y2="294" stroke="#a78bfa" stroke-width="1.2" marker-end="url(#arrowviolet)"/>
+        <line x1="270" y1="474" x2="324" y2="474" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#arrowhead)"/>
+        <text x="300" y="464" fill="#94a3b8" font-size="8" text-anchor="middle">304 = stop</text>
+        <line x1="410" y1="570" x2="410" y2="509" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="4,4" marker-end="url(#arrowamber)"/>
+        <text x="502" y="562" fill="#fbbf24" font-size="8" text-anchor="middle">fail closed</text>
+        <line x1="490" y1="474" x2="894" y2="474" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#arrowviolet)"/>
+        <text x="695" y="464" fill="#a78bfa" font-size="8" text-anchor="middle">validate -&gt; atomic os.replace() -&gt; gzip -9</text>
+        <path d="M 985 445 L 985 400 L 1142 400 L 1142 241" fill="none" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#arrowviolet)"/>
+        <text x="1148" y="392" fill="#a78bfa" font-size="8" text-anchor="middle">gunzip in the Docker layer</text>
+
+        <!-- ============ BOUNDARIES ============ -->
+        <rect x="276" y="138" width="1080" height="128" rx="12" fill="transparent" stroke="#fb7185" stroke-width="1.2" stroke-dasharray="4,4"/>
+        <text x="288" y="131" fill="#fb7185" font-size="9" font-weight="600">Render free - 512 MB - 0.1 CPU - sleeps after 15 min - no write path</text>
+        <rect x="92" y="418" width="996" height="226" rx="12" fill="transparent" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="8,4"/>
+        <text x="104" y="411" fill="#fbbf24" font-size="9" font-weight="600">Build time - local or CI, NEVER in the web process</text>
+
+        <!-- ============ COMPONENTS (opaque mask, then styled box) ============ -->
+        <rect x="980" y="40" width="170" height="58" rx="6" fill="#0f172a"/>
+        <rect x="980" y="40" width="170" height="58" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="1065" y="64" fill="white" font-size="11" font-weight="600" text-anchor="middle">Gemini API</text>
+        <text x="1065" y="80" fill="#94a3b8" font-size="9" text-anchor="middle">free tier - CALLS bind</text>
+        <text x="1065" y="95" fill="#64748b" font-size="8" text-anchor="middle">2 chat + 1 embed per /query</text>
+        <rect x="20" y="165" width="116" height="70" rx="6" fill="#0f172a"/>
+        <rect x="20" y="165" width="116" height="70" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="78" y="189" fill="white" font-size="11" font-weight="600" text-anchor="middle">Browser</text>
+        <text x="78" y="205" fill="#94a3b8" font-size="9" text-anchor="middle">Next.js / Vercel</text>
+        <rect x="152" y="165" width="116" height="70" rx="6" fill="#0f172a"/>
+        <rect x="152" y="165" width="116" height="70" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="210" y="189" fill="white" font-size="11" font-weight="600" text-anchor="middle">Server actions</text>
+        <text x="210" y="205" fill="#94a3b8" font-size="9" text-anchor="middle">Zod at the boundary</text>
+        <rect x="292" y="165" width="116" height="70" rx="6" fill="#0f172a"/>
+        <rect x="292" y="165" width="116" height="70" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="350" y="189" fill="white" font-size="11" font-weight="600" text-anchor="middle">FastAPI</text>
+        <text x="350" y="205" fill="#94a3b8" font-size="9" text-anchor="middle">trust boundary</text>
+        <rect x="424" y="165" width="116" height="70" rx="6" fill="#0f172a"/>
+        <rect x="424" y="165" width="116" height="70" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="482" y="189" fill="white" font-size="11" font-weight="600" text-anchor="middle">Planner</text>
+        <text x="482" y="205" fill="#94a3b8" font-size="9" text-anchor="middle">owns the Deadline</text>
+        <rect x="556" y="165" width="116" height="70" rx="6" fill="#0f172a"/>
+        <rect x="556" y="165" width="116" height="70" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="614" y="189" fill="white" font-size="11" font-weight="600" text-anchor="middle">Resolver</text>
+        <text x="614" y="205" fill="#94a3b8" font-size="9" text-anchor="middle">lexical - 0 calls</text>
+        <text x="614" y="220" fill="#64748b" font-size="8" text-anchor="middle">40/40 top-1</text>
+        <rect x="688" y="165" width="116" height="70" rx="6" fill="#0f172a"/>
+        <rect x="688" y="165" width="116" height="70" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="746" y="189" fill="white" font-size="11" font-weight="600" text-anchor="middle">Retrieval</text>
+        <text x="746" y="205" fill="#94a3b8" font-size="9" text-anchor="middle">dense (+) FTS5, k=4</text>
+        <rect x="820" y="165" width="116" height="70" rx="6" fill="#0f172a"/>
+        <rect x="820" y="165" width="116" height="70" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="878" y="189" fill="white" font-size="11" font-weight="600" text-anchor="middle">Text-to-SQL</text>
+        <text x="878" y="205" fill="#94a3b8" font-size="9" text-anchor="middle">whole schema 981 tok</text>
+        <rect x="952" y="165" width="116" height="70" rx="6" fill="#0f172a"/>
+        <rect x="952" y="165" width="116" height="70" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="1010" y="189" fill="white" font-size="11" font-weight="600" text-anchor="middle">SQL guard</text>
+        <text x="1010" y="205" fill="#94a3b8" font-size="9" text-anchor="middle">4 layers, unwidened</text>
+        <rect x="1084" y="165" width="116" height="70" rx="6" fill="#0f172a"/>
+        <rect x="1084" y="165" width="116" height="70" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="1142" y="189" fill="white" font-size="11" font-weight="600" text-anchor="middle">Fact + rollups</text>
+        <text x="1142" y="205" fill="#94a3b8" font-size="9" text-anchor="middle">0.88 ms vs 2000 ms</text>
+        <rect x="1216" y="165" width="124" height="70" rx="6" fill="#0f172a"/>
+        <rect x="1216" y="165" width="124" height="70" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="1278" y="189" fill="white" font-size="11" font-weight="600" text-anchor="middle">Formatter</text>
+        <text x="1278" y="205" fill="#94a3b8" font-size="9" text-anchor="middle">says 'not held'</text>
+        <rect x="676" y="300" width="140" height="58" rx="6" fill="#0f172a"/>
+        <rect x="676" y="300" width="140" height="58" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="746" y="324" fill="white" font-size="11" font-weight="600" text-anchor="middle">Pair index</text>
+        <text x="746" y="340" fill="#94a3b8" font-size="9" text-anchor="middle">720 vec - separate file</text>
+        <rect x="110" y="445" width="160" height="58" rx="6" fill="#0f172a"/>
+        <rect x="110" y="445" width="160" height="58" rx="6" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="190" y="469" fill="white" font-size="11" font-weight="600" text-anchor="middle">cricsheet.org</text>
+        <text x="190" y="485" fill="#94a3b8" font-size="9" text-anchor="middle">ODC-By 1.0 - 6.86 MB</text>
+        <rect x="330" y="445" width="160" height="58" rx="6" fill="#0f172a"/>
+        <rect x="330" y="445" width="160" height="58" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="410" y="469" fill="white" font-size="11" font-weight="600" text-anchor="middle">ETL pipeline</text>
+        <text x="410" y="485" fill="#94a3b8" font-size="9" text-anchor="middle">36 MB RSS, 1.2 s</text>
+        <rect x="330" y="570" width="160" height="58" rx="6" fill="#0f172a"/>
+        <rect x="330" y="570" width="160" height="58" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="410" y="594" fill="white" font-size="11" font-weight="600" text-anchor="middle">CI gates</text>
+        <text x="410" y="610" fill="#94a3b8" font-size="9" text-anchor="middle">does not exist yet</text>
+        <rect x="900" y="445" width="170" height="58" rx="6" fill="#0f172a"/>
+        <rect x="900" y="445" width="170" height="58" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="985" y="469" fill="white" font-size="11" font-weight="600" text-anchor="middle">wicketwise.db.gz</text>
+        <text x="985" y="485" fill="#94a3b8" font-size="9" text-anchor="middle">8.91 MB, committed</text>
+
+        <!-- ============ LEGEND (outside every boundary) ============ -->
+        <text x="110" y="690" fill="white" font-size="10" font-weight="600">Legend</text>
+        <rect x="110" y="706" width="16" height="10" rx="2" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1"/>
+        <text x="134" y="715" fill="#94a3b8" font-size="8">Client / edge</text>
+        <rect x="110" y="724" width="16" height="10" rx="2" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1"/>
+        <text x="134" y="733" fill="#94a3b8" font-size="8">Backend service</text>
+        <rect x="110" y="742" width="16" height="10" rx="2" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1"/>
+        <text x="134" y="751" fill="#94a3b8" font-size="8">Store (authoritative or derived)</text>
+        <rect x="110" y="760" width="16" height="10" rx="2" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1"/>
+        <text x="134" y="769" fill="#94a3b8" font-size="8">Trust boundary / SQL guard</text>
+        <rect x="110" y="778" width="16" height="10" rx="2" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1"/>
+        <text x="134" y="787" fill="#94a3b8" font-size="8">Managed / third party</text>
+        <rect x="110" y="796" width="16" height="10" rx="2" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1"/>
+        <text x="134" y="805" fill="#94a3b8" font-size="8">Upstream data source</text>
+        <line x1="470" y1="711" x2="498" y2="711" stroke="#64748b" stroke-width="1.5"/>
+        <text x="506" y="714" fill="#94a3b8" font-size="8">synchronous request path (numbered)</text>
+        <line x1="470" y1="729" x2="498" y2="729" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6,4"/>
+        <text x="506" y="732" fill="#94a3b8" font-size="8">build time / async - runs off the serving box</text>
+        <line x1="470" y1="747" x2="498" y2="747" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4,4"/>
+        <text x="506" y="750" fill="#94a3b8" font-size="8">repair loop - at most 2 attempts, then an honest refusal</text>
+        <line x1="470" y1="765" x2="498" y2="765" stroke="#fbbf24" stroke-width="1.2"/>
+        <text x="506" y="768" fill="#94a3b8" font-size="8">LLM call - the binding free-tier resource</text>
+        <text x="850" y="714" fill="#64748b" font-size="8">Deleted vs today: the table-selection stage</text>
+        <text x="850" y="732" fill="#64748b" font-size="8">(1 chat + 1 embed call, and 56 of 111 indexed docs)</text>
+        <text x="850" y="750" fill="#64748b" font-size="8">Unchanged: the four-layer SQL guard is not widened,</text>
+        <text x="850" y="768" fill="#64748b" font-size="8">so the retrieval index lives in its own file.</text>
+      </svg>
+    </div>
+
+    <!-- Info Cards -->
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot emerald"></div>
+          <h3>Why this shape</h3>
+        </div>
+        <ul>
+          <li>• Cricket semantics are <strong>typed columns</strong>, not prompt text: <code>is_ball_faced</code>, <code>runs_conceded_by_bowler</code>, <code>is_bowler_wicket</code>.</li>
+          <li>• The measured bug it kills: the corpus understates economy by 5.6-11.2% and bowling average by 10.7-20.5%.</li>
+          <li>• Whole 14-table schema renders at <strong>981 tok</strong> - less than today's 5-table selection at 983 - so the selection stage is deleted.</li>
+          <li>• Retrieval teaches the <strong>query</strong>; SQL computes the <strong>answer</strong>.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot violet"></div>
+          <h3>Numbers that decided it</h3>
+        </div>
+        <ul>
+          <li>• Hot path <strong>96.41 ms -&gt; 0.88 ms</strong> via materialised rollups; 227x margin against the 2,000 ms watchdog at a 10x CPU penalty.</li>
+          <li>• Embedding every delivery would cost <strong>908 MB</strong> of float32 - 1.8x the whole instance - and ~32.5 s per query.</li>
+          <li>• Artifact <strong>39.53 MB -&gt; 8.91 MB</strong> gzipped, committed and gunzipped in the Docker layer.</li>
+          <li>• Runtime RSS <strong>189-310 MB</strong> of 512; ETL 36 MB streaming against 485 MB materialised.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot rose"></div>
+          <h3>What is not settled</h3>
+        </div>
+        <ul>
+          <li>• <strong>Nothing was measured on Render.</strong> Every timing is an M4 Pro number times an assumed 10x.</li>
+          <li>• <strong>There is no CI.</strong> No <code>.github/</code> exists, so every gate above has nowhere to run. Task one.</li>
+          <li>• Handedness reaches <strong>461 of 964 players</strong> - 99.8% pre-2016, 59.1% after. A user licence decision, not an engineering task.</li>
+          <li>• The <strong>120-180 hand-authored NL-&gt;SQL pairs</strong> are the schedule, not the ETL.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <p class="footer">
+      WicketWise - docs/design/data-and-rag/DESIGN.md - planning artifact, 2026-12-18 - data: Contains information from Cricsheet, made available under the ODC Attribution License
+    </p>
+  </div>
+
+  <script>
+    async function copyAsImage(btn) {
+      const orig = btn.textContent;
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        btn.textContent = '✓ Copied!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPNG(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const link = document.createElement('a');
+        link.download = 'diagram.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        btn.textContent = '✓ Done!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPDF(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait';
+        const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height], hotfixes: ['px_scaling'] });
+        pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+        pdf.save('diagram.pdf');
+        btn.textContent = '✓ Done!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+  </script>
+</body>
+</html>
