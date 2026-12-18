@@ -397,7 +397,7 @@ Severity: **H** = blocks or badly degrades a core path Â· **M** = clear defect Â
 
 ---
 
-## 13. Measured audit findings (`.team/ux-audit.json`)
+## 13. Measured audit findings (`docs/planning/assets/ux-audit/ux-audit.json`)
 
 Method: Next dev server on port 9002 in the app browser preview; computed styles plus WCAG
 relative-luminance contrast; theme switched with the app's own toggle (the next-themes class

@@ -1,8 +1,8 @@
 # 05 — Frontend UX & Navigation
 
 Status: **plan only.** Nothing in `src/` is modified by this document. Every "today" claim is
-evidenced in `.team/nav/current.md`; every contrast number is either measured
-(`.team/ux-audit.json`) or computed from the sRGB relative-luminance formula and stated as a
+evidenced in `docs/design/navigation/current-state.md`; every contrast number is either measured
+(`docs/planning/assets/ux-audit/ux-audit.json`) or computed from the sRGB relative-luminance formula and stated as a
 target.
 
 Branch: `refactor/coding-practices` · Next.js 15.5, React 18.3, Tailwind 3.4, shadcn/ui,
@@ -36,9 +36,9 @@ Two things are wrong with the frontend, and they are different kinds of wrong.
    middle-click, no prefetch; focus is never moved when the panel changes; and the whole
    eight-panel client bundle ships before `/dashboard` paints anything.
 
-**Recommendation: adopt Option A — route-based IA** (`.team/nav/option-routes.md`) as the
+**Recommendation: adopt Option A — route-based IA** (`docs/design/navigation/option-routes.md`) as the
 navigation spine, and **graft five things from Option B — workspace + palette**
-(`.team/nav/option-workspace.md`): the single `nav` registry, the mobile bottom tab bar, the
+(`docs/design/navigation/option-workspace.md`): the single `nav` registry, the mobile bottom tab bar, the
 staged cold-start copy, the 50-item history cap with undo-on-clear, and ⌘K as a *later, additive*
 phase. See §4 for the scoring.
 
@@ -84,7 +84,7 @@ migration.
 
 ## 2. Light / dark and text-box audit
 
-Method (from `.team/ux-audit.json`): Next dev server on port 9002 in the app browser preview;
+Method (from `docs/planning/assets/ux-audit/ux-audit.json`): Next dev server on port 9002 in the app browser preview;
 computed styles plus WCAG relative-luminance contrast; theme switched with the app's own toggle.
 Fields covered: `/` Email/Username, `/` Password, Generate Summary textarea, H2H Player 1 and 2,
 Query Answering input, What-If input.
@@ -202,7 +202,7 @@ configured." message; the question surviving a failed request in the input; labe
 
 ## 3. Current navigation problems
 
-From `.team/nav/current.md` §12. Severity: **H** blocks or badly degrades a core path · **M**
+From `docs/design/navigation/current-state.md` §12. Severity: **H** blocks or badly degrades a core path · **M**
 clear defect · **L** polish. Only the problems this plan acts on are listed; IDs are preserved so
 the two documents stay joinable.
 
@@ -252,7 +252,7 @@ Three observations shape the design rather than appearing as line items:
 
 ## 4. The two options
 
-Full proposals: `.team/nav/option-routes.md` (**Routes**) and `.team/nav/option-workspace.md`
+Full proposals: `docs/design/navigation/option-routes.md` (**Routes**) and `docs/design/navigation/option-workspace.md`
 (**Workspace + ⌘K**). Both put the URL in charge, both split the theme tokens, both fix the
 sidebar primitive, both hoist transcripts and in-flight requests into a provider in the layout.
 They differ on *where feature identity lives* and *what the primary way to move is*.
@@ -571,7 +571,7 @@ Conventions for every task below:
   port 9002).
 - **Contrast re-measure** means: for each of the seven audited fields, read the computed
   `border-color` and the computed `background-color` of the element behind it, and compute the
-  WCAG ratio — the exact method in `.team/ux-audit.json`. Both themes. Pass is **≥3.0:1**.
+  WCAG ratio — the exact method in `docs/planning/assets/ux-audit/ux-audit.json`. Both themes. Pass is **≥3.0:1**.
 - **Keyboard check** means: Tab from the top of the document and record every stop in order; no
   stop may be invisible.
 - Commit messages are Conventional Commits with a `frontend` scope, matching the branch's
@@ -1134,7 +1134,7 @@ files: none owned — findings only (report back; do not write a report file)
 
 Steps
 
-1. Re-run the exact `.team/ux-audit.json` method on the same seven fields, both themes; record
+1. Re-run the exact `docs/planning/assets/ux-audit/ux-audit.json` method on the same seven fields, both themes; record
    every number.
 2. Walk the §6 keyboard matrix on desktop and at 375 px, sidebar expanded and collapsed; record
    the tab-stop order.

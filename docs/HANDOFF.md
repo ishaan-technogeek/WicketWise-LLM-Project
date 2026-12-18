@@ -9,7 +9,7 @@ Last updated: 2026-12-18 · Branch: `refactor/coding-practices` (pushed to `orig
 | Improve frontend + backend coding practices (lead + junior team, skills from the web) | **Done and verified** — 8 work packages, 2 independent adversarial reviews, all review issues fixed. Two leftovers: CI workflow, README rewrite, LICENSE (§4 INT-1..3). |
 | Deploy + host for free | **Ready, not deployed.** Render (backend) + Vercel (frontend) configs are in the repo; blocked on owner accounts + keys (§3). |
 | Product-manager analysis of the business | **Done** — [docs/product-analysis.md](product-analysis.md). |
-| (Added later) Latest 2008–2026 data + a real RAG pipeline | **Planning in progress** — research + 3 candidate designs + judging done; design doc, roadmap/tasks, pre-mortem, knowledge doc and ADRs are being written to `docs/design/data-and-rag/`, `docs/planning/00-04`, `docs/KNOWLEDGE.md`, `docs/adr/`. Nothing implemented. |
+| (Added later) Latest 2008–2026 data + a real RAG pipeline | **Planned, awaiting owner approval** — recommended design: Cricsheet → model-first star schema ([DESIGN.md](design/data-and-rag/DESIGN.md), ADR-0001…0012), 86 tasks in [03-roadmap-and-tasks.md](planning/03-roadmap-and-tasks.md) / [tasks.json](planning/tasks.json). A final critic pass is running. Nothing implemented. |
 | (Added later) Light/dark + text-box issues, better navigation | **Audited and planned** — [docs/planning/05-frontend-ux-and-navigation.md](planning/05-frontend-ux-and-navigation.md) (22 tasks). Awaiting owner approval. Nothing implemented. |
 | (Added later) Free LLM key replacement | **Decided: Groq + new Gemini key** — [docs/planning/06-llm-provider.md](planning/06-llm-provider.md) (6 tasks). Nothing implemented. |
 
@@ -25,7 +25,10 @@ Last updated: 2026-12-18 · Branch: `refactor/coding-practices` (pushed to `orig
 | [planning/06-llm-provider.md](planning/06-llm-provider.md) | Groq + Gemini decision, design sketch, LLM-1..6 tasks, owner actions |
 | [research/](research/) | LLM stack + LangChain migration (`llm-stack-2026-12.md`), free hosting (`free-hosting-2026-12.md`), free LLM providers (`free-llm-providers-2026-12.md`) |
 | [product-analysis.md](product-analysis.md) | PM analysis: verdict, market, competition, strategy, risks, 30/60/90 |
-| `design/data-and-rag/DESIGN.md`, `planning/00-04`, `planning/tasks.json`, `KNOWLEDGE.md`, `adr/` | **Being written** by the data/RAG planning workflow; will be committed when its critic pass finishes |
+| [design/data-and-rag/DESIGN.md](design/data-and-rag/DESIGN.md) | Data + RAG system design: answers "per-match vs combined CSV", "how the DB is built", "what the RAG documents are", "why facts stay in SQL"; alternatives in [candidates/](design/data-and-rag/candidates/); diagram `architecture.html`; `design.json` + `design.history/` are the system-design skill's resumable checkpoints (do not hand-edit) |
+| [planning/00-vision.md](planning/00-vision.md) · [01-requirements-and-capacity.md](planning/01-requirements-and-capacity.md) · [02-data-sources.md](planning/02-data-sources.md) · [03-roadmap-and-tasks.md](planning/03-roadmap-and-tasks.md) · [04-pre-mortem.md](planning/04-pre-mortem.md) | Where we're heading, requirements + capacity numbers, data-source policy (no crawling), 86 tasks (M0–M7), risks |
+| [KNOWLEDGE.md](KNOWLEDGE.md) · [adr/](adr/) | The engineer's knowledge doc: every decision (107), why, alternatives, trade-offs; ADR files for the major ones |
+| [research/](research/) (data/RAG) | `data-sources-2026-12.md`, `data-profile-2026-12.md` (measured), `retrieval-2026-12.md` (measured), `decision-register-2026-12.md` (95 decisions) |
 
 ## 3. Waiting on the owner (agents cannot do these)
 
@@ -57,7 +60,10 @@ Last updated: 2026-12-18 · Branch: `refactor/coding-practices` (pushed to `orig
 - **npm:** `~/.npmrc` points at a corporate JFrog mirror (needs a valid `npm login`); `registry.npmjs.org` is DNS-blocked on this network. Do not edit `~/.npmrc` or add a project `.npmrc`. Checks: `npm ci && npm run typecheck && npm run lint && npm run format:check && npm run build`.
 - **Node:** 24 LTS (`.nvmrc`, `engines: "24.x"`); Next pinned to **15.5.29**, React 18.
 - **Git identity:** repo-local `user.name ishaan-technogeek` + a credential helper using `GH_CONFIG_DIR=~/.config/gh-personal`. The global gh/`GITHUB_TOKEN` is a work account — never switch it. For gh on this repo: `env -u GITHUB_TOKEN -u GH_TOKEN GH_CONFIG_DIR=$HOME/.config/gh-personal gh …`.
-- **Local scratch (gitignored):** `.team/` (agent working files, Cricsheet download under `.team/cricsheet/`), `.claude/launch.json` (dev-server preview config, port 9002).
+- **Local scratch (gitignored):** `.team/` (agent working files), `.claude/launch.json` (dev-server preview config, port 9002).
+- **Raw Cricsheet data** (referenced by the data/RAG docs and tasks as `.team/cricsheet/…`; not committed): re-create with
+  `mkdir -p .team/cricsheet && curl -sSo .team/cricsheet/ipl_csv2.zip https://cricsheet.org/downloads/ipl_csv2.zip && curl -sSo .team/cricsheet/people.csv https://cricsheet.org/register/people.csv && unzip -oq .team/cricsheet/ipl_csv2.zip -d .team/cricsheet/extract`
+  (snapshot used for planning: zip last-modified 2026-11-03, 1,243 matches, last match 2026-05-31; licence ODC-By 1.0 — attribution required).
 
 ## 6. Working agreements (from the owner)
 

@@ -1,7 +1,7 @@
 # Option A — Route-based information architecture
 
 **Proposal, not a change.** Nothing in `src/` is touched by this document. Evidence for every
-"today" claim is in `.team/nav/current.md`; measurements are from `.team/ux-audit.json`.
+"today" claim is in `docs/design/navigation/current-state.md`; measurements are from `docs/planning/assets/ux-audit/ux-audit.json`.
 
 **Thesis.** Make the URL the single source of truth for *which feature you are in*. Eight
 `useState` strings become eight route segments under `/dashboard`, the sidebar becomes

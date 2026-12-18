@@ -1,6 +1,6 @@
 # Option A — Single workspace + command palette
 
-**Proposal only. No code changed.** Companion to `.team/nav/current.md` (problem IDs `N-*`, `S-*`,
+**Proposal only. No code changed.** Companion to `docs/design/navigation/current-state.md` (problem IDs `N-*`, `S-*`,
 `L-*`, `T-*`, `C-*` are cited from there). Guidelines: **WIG** (web-design-guidelines),
 **NAR** (nextjs-app-router-patterns), **VRB** (vercel-react-best-practices).
 
@@ -113,7 +113,7 @@ Client islands: palette, theme toggle, profile menu, the four AI panels, mobile 
 `tool-focus`. `searchParams` are read on the server and passed **as props**, so no client
 `useSearchParams()` and no CSR bail-out (NAR · Rendering Modes; `async-suspense-boundaries`).
 
-## 7. Theming fixes (from `.team/ux-audit.json`)
+## 7. Theming fixes (from `docs/planning/assets/ux-audit/ux-audit.json`)
 
 `--border` (decorative dividers) and `--input` (control boundaries, which 1.4.11 governs) are
 split instead of sharing a value.
