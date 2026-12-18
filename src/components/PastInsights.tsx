@@ -10,7 +10,10 @@ export const PastInsights = () => {
     <Card>
       <CardHeader>
         <CardTitle asChild>
-          <h2>📁 Past Insights</h2>
+          <h2>
+            <span aria-hidden="true">📁 </span>
+            Past Insights
+          </h2>
         </CardTitle>
       </CardHeader>
       <CardContent>

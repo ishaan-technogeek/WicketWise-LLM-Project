@@ -15,10 +15,15 @@
     --secondary: 220 14.3% 95.9%;
     --secondary-foreground: 220.9 39.3% 11%;
     --muted: 220 14.3% 95.9%;
-    --muted-foreground: 220 8.9% 46.1%;
+    /* 38%, not 46.1%: the old value measured 4.39:1 on --muted and 4.83:1 on --background, i.e.
+       below the 4.5:1 AA minimum for the hints and notes that use it. Now 5.9:1 / 6.5:1. */
+    --muted-foreground: 220 9% 38%;
     --accent: 180 100% 25%; /* Teal Accent */
     --accent-foreground: 0 0% 100%;
-    --destructive: 0 84.2% 60.2%;
+    /* 0 70% 42%, not 0 84.2% 60.2%: --destructive-foreground on it measured 3.61:1, so the
+       destructive toast and the inline error alert both failed AA in the light palette. 6.5:1
+       now. The dark value is already a deep red (9.6:1 under the same text). */
+    --destructive: 0 70% 42%;
     --destructive-foreground: 0 0% 98%;
     --border: 220 13% 91%;
     --input: 220 13% 91%;
@@ -45,7 +50,9 @@
     --secondary: 220 14.3% 10%;
     --secondary-foreground: 0 0% 98%;
     --muted: 220 14.3% 10%;
-    --muted-foreground: 220 8.9% 46.1%;
+    /* 65%, not 46.1%: on the dark palette the old value measured 3.67:1 on --muted and 4.12:1
+       on --background. Now 7.0:1 / 7.9:1. */
+    --muted-foreground: 220 9% 65%;
     --accent: 180 100% 25%; /* Teal Accent */
     --accent-foreground: 0 0% 0%;
     --destructive: 0 62.8% 30.6%;

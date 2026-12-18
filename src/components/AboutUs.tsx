@@ -7,7 +7,10 @@ export const AboutUs = () => {
     <Card>
       <CardHeader>
         <CardTitle asChild>
-          <h2>ℹ️ About Us</h2>
+          <h2>
+            <span aria-hidden="true">ℹ️ </span>
+            About Us
+          </h2>
         </CardTitle>
         <CardDescription>Learn more about WicketWise and our mission.</CardDescription>
       </CardHeader>

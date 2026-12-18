@@ -7,7 +7,10 @@ export const ContactUs = () => {
     <Card>
       <CardHeader>
         <CardTitle asChild>
-          <h2>📞 Contact Us</h2>
+          <h2>
+            <span aria-hidden="true">📞 </span>
+            Contact Us
+          </h2>
         </CardTitle>
         <CardDescription>Get in touch with us for any queries or feedback.</CardDescription>
       </CardHeader>

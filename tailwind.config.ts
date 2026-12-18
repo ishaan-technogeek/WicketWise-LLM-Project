@@ -59,29 +59,11 @@ export default {
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
-      keyframes: {
-        "accordion-down": {
-          from: {
-            height: "0",
-          },
-          to: {
-            height: "var(--radix-accordion-content-height)",
-          },
-        },
-        "accordion-up": {
-          from: {
-            height: "var(--radix-accordion-content-height)",
-          },
-          to: {
-            height: "0",
-          },
-        },
-      },
-      animation: {
-        "accordion-down": "accordion-down 0.2s ease-out",
-        "accordion-up": "accordion-up 0.2s ease-out",
-      },
     },
   },
+  // tailwindcss-animate stays: dialog, dropdown-menu, select, sheet and toast all use its
+  // data-[state=open]:animate-in utilities. The accordion keyframes and animations it used to
+  // sit beside are gone with src/components/ui/accordion.tsx - nothing referenced
+  // animate-accordion-* or --radix-accordion-content-height any more.
   plugins: [tailwindcssAnimate],
 } satisfies Config;

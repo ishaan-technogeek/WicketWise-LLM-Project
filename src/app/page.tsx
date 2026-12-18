@@ -46,7 +46,9 @@ export default function Home() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
+    // <main> because this route is nothing but this card: without a main landmark none of the
+    // login page's content sits inside one, so there is nothing for a screen reader to skip to.
+    <main className="flex min-h-screen items-center justify-center bg-background">
       <Card className="w-full max-w-md space-y-4">
         <CardHeader className="space-y-2">
           <CardTitle asChild>
@@ -141,6 +143,6 @@ export default function Home() {
           </div>
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }

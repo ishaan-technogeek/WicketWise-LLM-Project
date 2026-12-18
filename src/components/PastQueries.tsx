@@ -10,7 +10,10 @@ export const PastQueries = () => {
     <Card>
       <CardHeader>
         <CardTitle asChild>
-          <h2>📜 Past Queries</h2>
+          <h2>
+            <span aria-hidden="true">📜 </span>
+            Past Queries
+          </h2>
         </CardTitle>
       </CardHeader>
       <CardContent>

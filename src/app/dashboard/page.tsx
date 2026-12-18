@@ -48,7 +48,6 @@ import {
   SidebarContent,
   SidebarGroup,
   SidebarGroupLabel,
-  SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -137,33 +136,34 @@ function DashboardShell() {
   return (
     <>
       <Sidebar>
-        <SidebarHeader>
-          {/* Deliberately not a heading: the <h1> is the page title in the header. */}
-          <div className="p-4 text-2xl font-semibold">WicketWise</div>
-        </SidebarHeader>
         <SidebarContent className="mt-4">
-          {NAV_GROUPS.map((group) => (
-            <SidebarGroup key={group.label}>
-              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-              <SidebarMenu>
-                {group.items.map((item) => {
-                  const isActive = selectedFeature === item.name;
-                  return (
-                    <SidebarMenuItem key={item.name}>
-                      <SidebarMenuButton
-                        onClick={() => selectFeature(item.name)}
-                        isActive={isActive}
-                        aria-current={isActive ? "page" : undefined}
-                      >
-                        <item.icon className="mr-2 h-4 w-4" />
-                        {item.name}
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroup>
-          ))}
+          {/* A real landmark: the eight feature buttons used to sit in anonymous generic
+              containers, so a screen-reader user got no navigation region to jump to and no way
+              to tell the sidebar from page content. */}
+          <nav aria-label="Features and history">
+            {NAV_GROUPS.map((group) => (
+              <SidebarGroup key={group.label}>
+                <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+                <SidebarMenu>
+                  {group.items.map((item) => {
+                    const isActive = selectedFeature === item.name;
+                    return (
+                      <SidebarMenuItem key={item.name}>
+                        <SidebarMenuButton
+                          onClick={() => selectFeature(item.name)}
+                          isActive={isActive}
+                          aria-current={isActive ? "page" : undefined}
+                        >
+                          <item.icon className="mr-2 h-4 w-4" />
+                          {item.name}
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroup>
+            ))}
+          </nav>
         </SidebarContent>
       </Sidebar>
 
@@ -173,10 +173,14 @@ function DashboardShell() {
             a long title wraps to two lines on a phone, hiding the top of the panel behind the
             header (fe-7). In normal flow the sidebar gap div reserves the width for us. */}
         <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b bg-background p-4">
-          <SidebarTrigger className="md:hidden" />
-          <h1 className="flex-1 text-center text-2xl font-semibold">
-            {selectedFeature ?? "Welcome to WicketWise"}
-          </h1>
+          {/* Visible at every breakpoint, not md:hidden: SidebarProvider registers a global
+              Cmd/Ctrl+B toggle, so a desktop user who hits Firefox's bookmarks shortcut (or
+              types a reflexive "bold") loses the whole navigation. Without a trigger the only
+              ways back are knowing the shortcut or reloading. */}
+          <SidebarTrigger />
+          {/* The product name, not the selected feature: each panel already titles itself with
+              an <h2>, so a dynamic <h1> made every screen announce its name twice. */}
+          <h1 className="flex-1 text-center text-2xl font-semibold">WicketWise</h1>
           <ThemeToggle />
           <ProfileDropdown onLogout={handleLogout} />
         </header>
