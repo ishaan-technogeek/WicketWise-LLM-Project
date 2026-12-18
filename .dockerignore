@@ -30,6 +30,12 @@ python_backend/**/*.py[cod]
 python_backend/.ruff_cache
 python_backend/.pytest_cache
 python_backend/.mypy_cache
+#    Coverage artefacts: a binary SQLite file and an HTML report, both of which
+#    a local `coverage run` leaves behind and neither of which the runtime reads.
+python_backend/.coverage
+python_backend/.coverage.*
+python_backend/coverage.xml
+python_backend/htmlcov
 #    Documentation and tooling config are build-time artefacts, not runtime ones.
 python_backend/**/*.md
 python_backend/pyproject.toml

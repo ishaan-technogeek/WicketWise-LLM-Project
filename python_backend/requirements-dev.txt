@@ -7,5 +7,6 @@
 -r requirements.txt
 
 pytest==9.2.0
-httpx==0.29.0   # required by starlette.testclient, which the API tests use
-ruff==0.17.7    # linter and formatter; configured in pyproject.toml
+httpx==0.29.0     # required by starlette.testclient, which the API tests use
+ruff==0.17.7      # linter and formatter; configured in pyproject.toml
+coverage==7.18.0  # `coverage run -m pytest`; artefacts are git- and docker-ignored

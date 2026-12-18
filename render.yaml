@@ -28,19 +28,30 @@ services:
     # and costs nothing on a platform that probes continuously.
     healthCheckPath: /health
     # A frontend-only commit should not rebuild and redeploy a 12 MB image.
+    # .dockerignore is in the list because it is build-critical: it is the
+    # allowlist that decides what enters the root build context, so a commit
+    # fixing or breaking it alone must still trigger a rebuild.
     buildFilter:
       paths:
         - python_backend/**
         - render.yaml
+        - .dockerignore
     envVars:
       # --- secrets: sync:false means Render prompts for the value and it is
       # never stored in this file or in git -------------------------------------
       - key: GOOGLE_API_KEY
         sync: false
-      # The backend reads API_SHARED_SECRET (see python_backend/config.py). The
-      # Vercel side sets the SAME value as BACKEND_SHARED_SECRET, which is the
-      # name the server actions read; the two must match or every request is
-      # rejected with 401. Leave it unset to disable the check entirely.
+      # SET THIS. The backend reads API_SHARED_SECRET (see
+      # python_backend/config.py) and the Vercel side must set the SAME value as
+      # BACKEND_SHARED_SECRET, the name the server actions read; the two must
+      # match or every request is rejected with 401.
+      #
+      # Render prompts for a sync:false value but accepts a blank one, and a
+      # blank value means "auth disabled" - which on a public Render URL leaves
+      # every endpoint reachable with no credential, each POST spending ~111
+      # embedding calls plus several Gemini calls on your key. There is no rate
+      # limiting in front of it. The boot log says `auth=OFF` and warns when
+      # this is unset; treat that warning as a deployment defect.
       - key: API_SHARED_SECRET
         sync: false
       # Comma-separated browser origins allowed to call this API directly. Empty

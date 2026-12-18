@@ -12,6 +12,18 @@ pydantic-settings==2.16.4
 langchain-core==1.9.5
 langchain-google-genai==4.6.0
 
+# --- Transitive, pinned because this code depends on their behaviour ---------
+# langchain-google-genai asks only for `google-genai>=3.7.0`, so an unpinned
+# rebuild can pull a new major of the package the Gemini transport actually
+# lives in. llm.py depends on its HttpRetryOptions(attempts=...) semantics -
+# attempts are total, not retries - and logging_config.py pins the httpx2 and
+# httpcore2 loggers that google-genai 3.x brings with it. Both would change
+# silently under a major bump, which is the opposite of a reproducible deploy.
+# filetype is pinned for the same reason: it is a hard requirement of
+# langchain-google-genai with no upper bound.
+google-genai==3.11.1
+filetype==1.2.0
+
 # --- Deliberately NOT dependencies ------------------------------------------
 # langchain                  umbrella package; pulls langgraph, and nothing here
 #                            uses agents or graphs. Only langchain_core is used.

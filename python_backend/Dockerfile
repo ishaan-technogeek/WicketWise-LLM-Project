@@ -36,9 +36,14 @@ COPY python_backend/requirements.txt /app/python_backend/requirements.txt
 RUN pip install --no-cache-dir -r python_backend/requirements.txt
 
 # The source, the few-shot corpora and the 12 MB read-only SQLite snapshot.
-# Owned by appuser, but nothing writes to it: the only writable path the process
-# needs is INDEX_CACHE_DIR, which defaults to /tmp.
-COPY --chown=appuser:appuser python_backend /app/python_backend
+# Deliberately NOT chowned to appuser: the tree stays root-owned and is
+# read-only to the user the process runs as, which is most of the point of
+# running non-root. Owning its own modules would let a code-execution or
+# path-traversal bug rewrite them (picked up on the next restart) or corrupt the
+# snapshot - mode=ro stops SQLite writing through the connection, not an
+# arbitrary open(..., "wb"). Nothing in the runtime writes under /app:
+# PYTHONDONTWRITEBYTECODE is set above and INDEX_CACHE_DIR defaults to /tmp.
+COPY python_backend /app/python_backend
 
 USER appuser
 
