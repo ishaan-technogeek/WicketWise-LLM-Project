@@ -96,8 +96,12 @@ What the archive on disk actually contains **[M]** — `data/work/cricsheet/extr
 | **Total uncompressed** | **2,489** | **94,982,115** |
 | **Downloaded as** | 1 zip | **6,856,404** (13.85×) |
 
-This is **3.6× the match count** of the shipped `python_backend/wicketwise.db` (577 matches, ending
-2016-05-29) and adds ten seasons.
+Against the shipped `python_backend/wicketwise.db`, whose 577 matches end 2016-05-29, that is
+**2.15× the matches** (1,243 vs 577), **2.17× the deliveries** (295,732 vs 136,590) and **ten more
+seasons** (19 vs 9) **[M]** — the legacy figures counted today over a read-only `sqlite3` connection
+to that file. DESIGN.md §"Capacity numbers" states the same ratio from the artifact side ("2.2×
+fewer matches"). The case for the migration is the last ten seasons, not a 3–4× multiplier; quote
+these numbers rather than rounder ones.
 
 **Why it is the source of truth, not a convenience:** `match_id` is the Cricinfo match id, which makes
 rows cross-referenceable *without being extracted from* ESPN's database; `registry,people` rows give
@@ -128,10 +132,16 @@ Three properties make it usable and one makes it a decision:
 - **It is a static file, not a live call.** Reading the bundled `.rda` costs **zero requests to
   ESPN**. `fetch_player_meta()` *does* call `http://core.espnuk.org/v2/sports/cricket/athletes/<id>`
   — **we never call that function and never call that host.**
-- **It is build-time only.** Neither R nor `pyreadr` is installed **[M-prior]**; `pyreadr` would be a
-  build-only dependency, or the `.rda` is converted to CSV once and vendored with provenance
-  recorded. Nothing about `.rda` touches the 512 MB Render runtime, which only opens a pre-built
-  SQLite file.
+- **It is build-time only — and the reader is unproven, not assumed.** Neither R nor `pyreadr` is
+  installed **[M-prior]**, so the `.rda` has never been deserialised here; even its 11 column names
+  are inferred from the package source rather than read (§8.2). Whether a `pyreadr` wheel installs on
+  the **Python 3.12** deploy runtime is **[UNVERIFIED]**. So if §7 item 1 is answered "yes", the first
+  unit of work is a small gated spike — read `player_meta.rda` with `pyreadr` on 3.12, assert the 11
+  column names, emit one vendored CSV carrying its provenance (source, snapshot date, checksum) —
+  and only then the join; `pyreadr` stays a build-only dependency or disappears with the conversion.
+  **No task in `03`/`tasks.json` covers that spike today**, so a "yes" currently starts with
+  unestimated work (cross-area follow-up). Nothing about `.rda` touches the 512 MB Render runtime,
+  which only opens a pre-built SQLite file.
 - **The join path is published and should be copied, not rediscovered** **[SOURCE-READ]**:
   `update_player_meta()` joins Cricsheet `identifier` ↔ `key_cricinfo` ↔ ESPN athlete id, with
   `key_cricinfo_2` as the fallback for players holding two ESPN profiles.
@@ -369,7 +379,13 @@ That sentence splits our two artifacts cleanly:
 | What we publish | Classification | Obligation |
 |---|---|---|
 | **Answers served by the API/UI** — text derived "via a search or other query" | **Produced Work**; serving over a network is *explicitly not* conveying | **§4.3 only** — a notice beside the Produced Work |
-| **`data/wicketwise.db.gz` committed to a public GitHub repo** (ADR-0009) | **Derivative Database**, Publicly Conveyed — a visitor can make a copy | **§4.2 in full** — including §4.2(a) |
+| **`data/raw/cricsheet/2026-12-17/` committed to this public repo** (commit `2bd5989`, 2026-12-17) | **the Database itself**, Publicly Conveyed — anyone can clone it | **§4.2 in full, live today — and already discharged**: `LICENSE.txt` ships inside the folder (§4.2(b), §4.2(c)) and `data/raw/cricsheet/README.md` carries the notice in the directory a user would look in (§4.2(d)) |
+| **`data/wicketwise.db.gz` committed to a public GitHub repo** (ADR-0009) | **Derivative Database**, Publicly Conveyed — a visitor can make a copy | **§4.2 in full** — not yet discharged; §5.3 is the work |
+
+**§4.2 is not a future event.** The middle row is the one most easily missed: the plan's own
+prerequisite step committed the upstream archive, so this repository publicly conveys the Database
+*now*, before any derived artifact exists. That obligation is met (and this document's own §9 check
+should keep it met); what §5.3 still has to build is the notice set around the **derived** database.
 
 §4.3, verbatim, including the example notice:
 
@@ -425,13 +441,26 @@ compilation. Any SLA must therefore be worded as **pipeline fidelity, never fact
 Copy these verbatim. The §4.3 example requires the hyperlink on both the database name and the
 licence name; both forms below satisfy it.
 
+**One canonical wording, every carrier verbatim.** The notice body is the sentence in **(c)**; (a),
+(b) and (d) are that same sentence in Markdown, TSX and SQL. Every file that must carry it:
+`README.md` (a), `src/components/attribution.tsx` (b), the `meta` row inside the artifact (d),
+`data/NOTICE.md` (§5.3), and every `data/raw/**/README.md`. **Known divergence [M]:**
+`data/raw/cricsheet/README.md:3` — which ships *today*, beside the committed snapshot — uses a
+different wording of the same obligation (trailing slash on the URL, an inserted comma, and the
+longer label "Open Data Commons Attribution License (ODC-By) v1.0"). Both discharge §4.3
+substantively, but "one string, one place" is unenforceable while two variants exist, so **the
+wording below is the canonical one** and normalising that README to it is a one-line change owned by
+the DOC task (§9).
+
 **(a) README — `## Data sources` section** (Markdown; replaces today's `## Dataset Used`):
 
 ```markdown
 ## Data sources
 
-Ball-by-ball and match data: **[Cricsheet](https://cricsheet.org)** (`ipl_csv2.zip`, downloaded
-2026-11-03), and the Cricsheet player register (`people.csv`).
+Ball-by-ball and match data: **[Cricsheet](https://cricsheet.org)** — snapshot
+`data/raw/cricsheet/2026-12-17/` (retrieved 2026-12-17; `ipl_csv2.zip`, upstream `Last-Modified`
+2026-11-03, SHA-256 `2c9e5da3…`), and the Cricsheet player register (`people.csv`, upstream
+`Last-Modified` 2026-12-16).
 
 > Contains information from [Cricsheet](https://cricsheet.org) which is made available under the
 > [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/).
@@ -442,10 +471,15 @@ its full text is at `data/LICENSE-ODC-BY-1.0.txt`. Franchise and venue rename fa
 hand-transcribed from [Wikipedia](https://en.wikipedia.org/wiki/Indian_Premier_League) (CC BY-SA 4.0).
 ```
 
-**(b) UI footer** — one component, `src/components/attribution.tsx`, rendered by the `<footer>`
-landmark that `docs/planning/05-frontend-ux-and-navigation.md` task **FE-NAV-2** adds to
-`src/app/dashboard/layout.tsx`. Every screen that displays a derived answer sits under
-`/dashboard/*`, so that one mount discharges §4.3 for the whole product. One string, one place:
+**(b) UI footer** — one component, `src/components/attribution.tsx`, inside a `<footer>` landmark in
+`src/app/dashboard/layout.tsx`. **Task DB-6 (`03`) owns both the component and the `<footer>` that
+holds it.** Do not assume the landmark already exists: `05`'s FE-NAV-2 rebuilds that layout but its
+steps add only a skip link, a header and `<main>`. `<footer>` appears in `05` exactly once — in the
+landmark list in §6 "Accessibility & keyboard plan" — and in no task at all, while `03`'s sequencing
+note defers this mount to `FE-UX-9`, an id `05` never defines (it defines FE-UX-1…6 and
+FE-NAV-1…16). Whichever of the two lands first adds the element; whichever lands second keeps it.
+Every screen that displays a derived answer sits under `/dashboard/*`, so that one mount discharges
+§4.3 for the whole product. One string, one place:
 
 ```tsx
 <p className="text-xs text-muted-foreground">
@@ -482,7 +516,7 @@ INSERT INTO meta(key, value) VALUES
 
 | Path | Content | Discharges |
 |---|---|---|
-| `data/LICENSE-ODC-BY-1.0.txt` | Verbatim copy of `LICENSE.txt` from `ipl_csv2.zip` (19,977 B) | §4.2(b), §4.2(c) |
+| `data/LICENSE-ODC-BY-1.0.txt` | The licence text beside the **derived** artifact. The verbatim copy is **already in the repo** at `data/raw/cricsheet/2026-12-17/LICENSE.txt` (19,977 B) — copy *that* file (or link it from `data/NOTICE.md`); do not download a second one, and never let the two drift | §4.2(b), §4.2(c) |
 | `data/NOTICE.md` | Source name + URL, `Last-Modified`, byte size, SHA-256, licence, and the statement that the derived database is conveyed under ODC-By 1.0 | §4.2(a), §4.2(d) |
 | `meta` table inside the `.db` | The two rows in §5.2(d) | §4.2(b) ("in the Database") |
 | `README.md` → `## Data sources` | §5.2(a) | §4.2(b) ("in any relevant documentation"), §4.3 |
@@ -515,10 +549,11 @@ Hyperlink attribution only, in the README line of §5.2(a), satisfying CC BY-SA 
 prose is copied**, so no ShareAlike obligation attaches to the mapping files or to the database
 (§3.6). The two CSVs carry a header comment naming the article and the retrieval date.
 
-### 5.6 Two pre-existing repository exposures, verified today
+### 5.6 Repository exposures that already exist, verified today
 
-Both predate this plan and neither is fixed by it. They are recorded because the migration is the
-natural moment to resolve them.
+Items 1 and 2 predate this plan and neither is fixed by it; item 3 is this plan's own first step and
+is recorded so nobody reads §5.3 as "attribution starts later". The migration is the natural moment
+to resolve the first two.
 
 1. **The repository is public and has no licence at all** **[M]** — `gh repo view` reports
    `"visibility":"PUBLIC"`, `"licenseInfo":null`, and no `LICENSE` file exists at the root. Adding
@@ -533,6 +568,11 @@ natural moment to resolve them.
    so the exposure does not expire when the new database lands. **The one action worth the user's
    time on Kaggle is opening that dataset page in a browser and reading its licence field** — not
    generating an API token.
+3. **The Cricsheet snapshot is already publicly conveyed, and that obligation is discharged** **[M]**
+   — `data/raw/cricsheet/2026-12-17/` (commit `2bd5989`) puts the upstream Database itself in a
+   public repository, so ODC-By §4.2 binds today (§5.1). It is met by `LICENSE.txt` inside the
+   folder and the notice in `data/raw/cricsheet/README.md`; the only outstanding item is wording —
+   that README's notice is not byte-identical to §5.2's canonical string.
 
 ---
 
@@ -573,7 +613,7 @@ info-file dates returns 517 of 577 matches, silently dropping the whole 2016 sea
 
 | # | Item | Why it matters | Blocking? |
 |---|---|---|---|
-| 1 | **Decision: `cricketdata` `player_meta` snapshot, or a hand-curated CSV** | The only no-scrape route to handedness and bowling style for the ~503 players the legacy port cannot reach. Recommendation: **the snapshot for a personal/portfolio deployment with clear attribution; the hand-curated CSV if there is any commercial intent** | **Yes — blocks fr-7 (matchup queries) and nothing else** |
+| 1 | **Decision: `cricketdata` `player_meta` snapshot, or a hand-curated CSV** | The only no-scrape route to handedness and bowling style for the ~503 players the legacy port cannot reach. Recommendation: **the snapshot for a personal/portfolio deployment with clear attribution; the hand-curated CSV if there is any commercial intent**. "Yes" also buys an unestimated `.rda`-reader spike first (§3.2) | **Yes — blocks fr-7 (matchup queries) and nothing else** |
 | 2 | **Statement of commercial intent** | Decides item 1, and decides how hard K7 (the compilation-vs-facts question) has to be taken | Yes — it is the input to item 1 |
 | 3 | **Decision: commit `data/wicketwise.db.gz`, or ship it as a Release asset** | ~9 MB per refresh, ~85 MB of history over five years. Note it does **not** change the licence obligation: both are public conveyance under §4.2 (§5.1) | No — affects repo size, not correctness |
 | 4 | **A code licence for the repository** | The repo is public with no `LICENSE` **[M]**; the data artifact is separately ODC-By 1.0 under §4.2(a) | No |
@@ -613,13 +653,28 @@ info-file dates returns 517 of 577 matches, silently dropping the whole 2016 sea
 | [**ADR-0009**](../adr/0009-committed-gzip-checksum-reproducibility.md) | Ship the database as a committed gzip; reproducibility is a checksum contract | §5.1 (which obligation applies), §6 (pinning) |
 | **ADR-0012** | Missing player attributes are an `'Unknown'` lookup row, never NULL | §3.2 (the 2025-03-24 snapshot guarantees gaps) |
 
-The attribution string in §5.2 is byte-identical to the one in ADR-0001's implementation notes; if
-either changes, both change. §5.3 is the file-level expansion of ADR-0009's one-line §4.2 obligation.
+**The attribution string is canonical in §5.2 and nowhere else.** It is byte-identical to the one in
+ADR-0001's implementation notes; if either changes, both change. Because the rule is only as good as
+its check, the DOC task that ships the notice must also assert it — one grep over the carriers listed
+in §5.2, failing if any of them is missing the canonical sentence:
+
+```bash
+grep -rLF 'Contains information from' README.md data/NOTICE.md \
+  src/components/attribution.tsx data/raw/*/README.md   # must print nothing
+```
+
+(Run once those files exist — today it prints `README.md`, which is exactly the DOC task's own
+starting condition.)
+
+`data/raw/cricsheet/README.md` does not pass a stricter byte-for-byte form of that check today
+(§5.2, §5.6 item 3); normalising it is part of the same task. §5.3 is the file-level expansion of
+ADR-0009's one-line §4.2 obligation.
 
 Risks touched: **K1** confirmed by measurement and re-scoped in §3.2; **K4** depends on the
 abstention path that §3.2 and ADR-0012 make possible; **K7** recorded in §5.1 and §8.7.
 
-**Measurement spikes.** Every **[M]** figure in this document is a read of files already on disk at
-`data/raw/cricsheet/2026-12-17/` using `ls`, `stat`, `wc`, `shasum` and `gh repo view`, with no network fetch and
-no project dependency created. Prior **[M-prior]** figures are reproducible from the same directory
-with the project venv; spike scratch space, per the process rule, is `/tmp/wicketwise-spike/`.
+**Measurement spikes.** Every **[M]** figure in this document is a read of files already on disk:
+`data/raw/cricsheet/2026-12-17/` (and its extract) via `ls`, `stat`, `wc` and `shasum`, `gh repo view`
+for the repository facts, and a **read-only** `sqlite3` connection to `python_backend/wicketwise.db`
+for the legacy baseline in §3.1 — no network fetch and no project dependency created. Prior
+**[M-prior]** figures are reproducible from the same directory with the project venv; spike scratch space, per the process rule, is `/tmp/wicketwise-spike/`.

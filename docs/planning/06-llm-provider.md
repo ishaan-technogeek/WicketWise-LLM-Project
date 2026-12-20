@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | **Decision accepted by the project owner on 2026-12-18.** Implementation **not started** — tasks LLM-1…LLM-6 below. |
+| **Status** | **Decision accepted by the project owner on 2026-12-18.** Implementation **not started** — tasks LLM-1…LLM-7 below. |
+| **Decision record** | [ADR-0013](../adr/0013-llm-provider-groq-primary-gemini-embeddings.md) — the accepted decision, its alternatives, and what a token-bound provider does to ADR-0006/ADR-0007 |
 | **Evidence** | [docs/research/free-llm-providers-2026-12.md](../research/free-llm-providers-2026-12.md), [docs/research/llm-stack-2026-12.md](../research/llm-stack-2026-12.md) |
 | **Code today** | Gemini only. Every LLM/embedding client is built in `python_backend/llm.py` (`chat_model()`, `repair_chat_model()`, `embeddings()`); agents receive `BaseChatModel` / `Embeddings` via `main.py:build_planners`, so a provider switch is local to `llm.py` + `config.py`. |
 
@@ -16,24 +17,43 @@
 
 | Role | Provider | Default model (env-overridable) | Why |
 |---|---|---|---|
-| Deterministic chat: table selection, text-to-SQL, SQL repair | **Groq** | `openai/gpt-oss-120b` (verify availability in the Groq console) | ~1,000 requests/day free, no card, OpenAI-compatible |
-| Prose formatting / what-if | **Groq** | same, or `llama-3.1-8b-instant` if TPM-bound | Same budget; the 8B model trades quality for 70K TPM |
-| Embeddings for the few-shot index | **Gemini** (new key) | `models/gemini-embedding-001` | Groq has no embeddings; index is built once and cached, so it costs a handful of calls per deploy |
-| Fallback chat on Groq 429/outage | **Gemini** (new key) | `gemini-4-hydrogen` or `gemini-3.5-flash` | Keeps the demo alive; only ~20/day, so it is a safety net, not capacity |
+| Deterministic chat: table selection, text-to-SQL, SQL repair | **Groq** | `openai/gpt-oss-120b` (verify availability in the Groq console) | Free, no card, OpenAI-compatible; ~30 RPM / ~1,000 requests/day / **~8K tokens/min / ~200K tokens/day** |
+| Prose formatting / what-if | **Groq** | same, or `llama-3.1-8b-instant` if TPM-bound | The 8B model trades SQL quality for 70K TPM — and its **request cap drops to ~250/day**, so it is a per-minute release valve, not extra daily capacity |
+| Embeddings for the few-shot index | **Gemini** (new key) | `models/gemini-embedding-001` | Groq has no embeddings. 114 corpus documents batch into ~2–4 API requests per build (100 texts per request), but the dump lives in `/tmp` on Render, so the build repeats **on every cold start** — not once per deploy (see the consequences below) |
+| Fallback chat on Groq 429/outage | **Gemini** (new key) | `gemini-3.5-flash` — **this id only** | Keeps the demo alive; only ~20/day, so it is a safety net, not capacity. It is also the newest Gemini id that still honours `temperature=0` |
 
 The new Gemini key must live in a **new** Google Cloud project (quota is per project) and be restricted to the *Generative Language API*.
+
+**What actually binds on Groq: the daily token cap, not the request count.** At ~4–6 calls and roughly
+5,000–13,000 tokens per question (today's `sql_generation` prompt measures 4,336 tokens; ADR-0006 +
+ADR-0007 would take it to 8,500–9,700, before the formatter's up-to-`PROMPT_MAX_ROWS` rows), ~200K
+tokens/day works out at **~15–40 questions/day** — the ~1,000 RPD headline is never reached, and
+~8K TPM means **well under one question per minute** inside that day. Both limits are
+research-derived from vendor docs, not measured ([free-llm-providers-2026-12.md](../research/free-llm-providers-2026-12.md)
+§Summary); LLM-6 is the task that replaces them with real numbers.
+
+**Gemini ids barred from the SQL stages.** `langchain_google_genai` keeps an allowlist,
+`_FIXED_SAMPLING_AND_NO_PREFILL_MODELS` (`chat_models.py:1689-1707`), whose members have
+`temperature`/`top_p`/`top_k` **stripped with only a warning**: every `gemini-4-*` id
+(`-hydrogen`, `-neon`, `-carbon`), `gemini-3.6/3.7/3.8-flash` and `gemini-3.5-flash-lite`. Because the
+fallback carries the deterministic stages, picking one of those would silently move table selection,
+text-to-SQL and repair from temperature 0 to default sampling on every Groq 429, with nothing in the
+response to show it. Plain `gemini-3.5-flash` is explicitly *not* on the list — which is why it is the
+`GEMINI_CHAT_MODEL` default in §4, in `python_backend/config.py:100` and in `render.yaml`
+([llm-stack-2026-12.md](../research/llm-stack-2026-12.md) §Recommended IDs).
 
 ## 3. Alternatives and trade-offs
 
 | Option | For | Against | Verdict |
 |---|---|---|---|
 | Gemini only (new key) | No code change | ~4 questions/day; free-tier prompts may be human-reviewed | Rejected as primary |
-| **Groq + Gemini** | Volume + embeddings, both free, no card | Two keys; Groq is **TPM-bound** (~8K tokens/min on gpt-oss-120b) | **Chosen** |
+| **Groq + Gemini** | Volume + embeddings, both free, no card | Two keys; Groq is **token-bound**, not request-bound — ~8K tokens/min *and* ~200K tokens/day on gpt-oss-120b, i.e. ~15–40 questions/day | **Chosen** |
 | Cloudflare Workers AI | One account covers chat (qwen2.5-coder-32b) **and** embeddings | Two credentials (account id + token), neuron budgeting is opaque | Good future alternative |
 | OpenRouter `:free` | Many models | 50 requests/day account-wide | Rejected |
 
 Consequences to manage:
-- **Token budget, not request budget, is the Groq limit.** Keep prompts small: schema context only for selected tables, `RAG_K` few-shots, `PROMPT_MAX_ROWS` (default 50) rows to the formatter. A 429 must surface as a friendly "busy — try again in a minute", not a 502.
+- **Token budget, not request budget, is the Groq limit — per minute *and* per day.** Keep prompts small: schema context only for selected tables, `RAG_K` few-shots, `PROMPT_MAX_ROWS` (default 50) rows to the formatter. `RAG_K` and `PROMPT_MAX_ROWS` are therefore capacity knobs, not just quality knobs. A 429 must surface as a friendly "busy — try again in a minute", not a 502. ADR-0013 records what this inversion does to ADR-0006/ADR-0007.
+- **Embeddings are the first quota to exhaust, and they fail hard.** `INDEX_CACHE_DIR` is `/tmp/wicketwise-index` (`render.yaml`) — tmpfs on the free instance, which also sleeps after 15 idle minutes — so the index dump does **not** survive a restart or a wake, and a rebuild costs ~2–4 Gemini embedding requests *per cold start* against a ~20/day/model/project budget. When those requests 429, `build_planners()` raises `UpstreamLLMError` (`main.py:558-560`) and the graph is never built, so **every analysis endpoint returns a 500** — not a degraded answer. Two mitigations, in order: (1) **LLM-7** below, ship the dump with the artifact so runtime needs zero embedding calls; (2) LLM-3 maps an embeddings 429 to the same friendly "busy" error rather than a generic upstream failure.
 - **Data use.** Free tiers may log/train on prompts (Gemini's terms allow human review). Public cricket questions are fine; the UI should say "don't enter personal information".
 - **Model churn.** Groq's catalogue changes; ids stay in env vars, and `/health` should report the configured provider + model.
 
@@ -53,18 +73,25 @@ GEMINI_CHAT_MODEL=gemini-3.5-flash
 GEMINI_EMBEDDING_MODEL=models/gemini-embedding-001
 ```
 
-`llm.chat_model()` / `repair_chat_model()` dispatch on `LLM_PROVIDER`: Groq via an OpenAI-compatible LangChain chat client (`langchain-openai` `ChatOpenAI(base_url=…)` keeps the door open for Cloudflare/OpenRouter later; `langchain-groq` is the provider-native alternative — pick and pin at implementation time, Python 3.12-compatible). Fallback via LangChain's `.with_fallbacks([...])` on rate-limit/5xx only. `embeddings()` stays Gemini. Temperature 0 stays for deterministic stages (verify the Groq model honours it).
+`llm.chat_model()` / `repair_chat_model()` dispatch on `LLM_PROVIDER`: Groq via an OpenAI-compatible LangChain chat client (`langchain-openai` `ChatOpenAI(base_url=…)` keeps the door open for Cloudflare/OpenRouter later; `langchain-groq` is the provider-native alternative — pick and pin at implementation time, Python 3.12-compatible). Fallback via LangChain's `.with_fallbacks([...])` on rate-limit/5xx only. `embeddings()` stays Gemini. Temperature 0 stays for deterministic stages — verify the Groq model honours it, and keep `GEMINI_CHAT_MODEL` on an id that is not on the fixed-sampling allowlist (§2), because the fallback inherits those stages.
 
 ## 5. Tasks (small; lead reviews junior work; commit after each passes)
+
+These `LLM-n` ids are **task** ids local to this document. The decision register in
+`docs/research/decision-register-2026-12.md` also has `LLM-n` ids, which are **decisions** — the two
+namespaces overlap and are not the same thing (ADR-0013 flags the clash on `LLM-5`). Rows are in
+**dependency order**, so `LLM-7` — added after the embeddings-quota review — sits before the `LLM-6`
+smoke test that now depends on it.
 
 | Id | Owner | Size | Depends | Files | Acceptance | Commit |
 |---|---|---|---|---|---|---|
 | LLM-1 | lead | M | — | `python_backend/config.py`, `python_backend/llm.py`, `python_backend/requirements.txt` | Provider switch + fallback as above; no import-time network; `ruff` clean; existing 546 tests still pass | `feat(backend): pluggable LLM provider with Groq primary and Gemini fallback` |
 | LLM-2 | junior | S | LLM-1 | `python_backend/tests/test_llm_provider.py` | Tests: provider selection, missing-key errors, fallback on 429 (fake clients), embeddings stay Gemini, no network | `test(backend): cover LLM provider selection and fallback` |
-| LLM-3 | lead | S | LLM-1 | `python_backend/main.py`, `python_backend/errors.py`, `python_backend/schemas.py` | 429 from any provider → typed `UpstreamLLMError` with retry-after-style client message; `/health` reports provider + model | `fix(backend): map provider rate limits to a friendly error` |
+| LLM-3 | lead | S | LLM-1 | `python_backend/main.py`, `python_backend/errors.py`, `python_backend/schemas.py` | 429 from any provider → typed `UpstreamLLMError` with retry-after-style client message, **including a 429 raised by `embeddings()` inside `build_planners()`** (today that path 500s every endpoint); `/health` reports provider + model | `fix(backend): map provider rate limits to a friendly error` |
 | LLM-4 | junior | S | LLM-1 | `.env.example`, `render.yaml` | New env vars documented; secrets `sync: false`; Render defaults `LLM_PROVIDER=groq` | `chore(deploy): document Groq/Gemini settings for Render` |
 | LLM-5 | junior | S | — | `src/components/AiFeaturePanel.tsx` (or the shared panel) | One-line notice: "Answers use free AI services — don't enter personal information." | `feat(frontend): add privacy notice to AI feature panels` |
-| LLM-6 | owner + lead | S | LLM-1..4, keys | — | Live smoke test against Render: one question per endpoint succeeds; record token usage per question | — |
+| LLM-7 | lead | M | LLM-1 | `python_backend/index_store.py`, `python_backend/Dockerfile`, `render.yaml` | The few-shot index dump is produced **at image build time** (or committed) under the existing fingerprint key and shipped with the image, so a cold start loads vectors and issues **zero** embedding requests; a fingerprint miss still falls back to building, and the boot log says which path it took | `perf(backend): ship a prebuilt few-shot index so cold starts cost no embeddings` |
+| LLM-6 | owner + lead | S | LLM-1..4, LLM-7, keys | — | Live smoke test against Render: one question per endpoint succeeds; **record tokens per question per endpoint** (prompt + completion) and divide into the ~200K/day Groq budget to get the real questions/day figure, which replaces the estimate in §2; confirm `temperature=0` is honoured and that no embedding request is issued on a warm instance | — |
 
 ## 6. Owner actions (cannot be done by agents)
 
