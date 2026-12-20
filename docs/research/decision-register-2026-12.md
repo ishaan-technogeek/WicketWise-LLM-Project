@@ -1,5 +1,28 @@
 # WicketWise — Decision Register
 
+> ## ⚠ Frozen snapshot — this is **not** the live decision index
+>
+> This file is a **snapshot taken 2026-12-17** and is not maintained in place. It carries no forward
+> references to the ADRs written after that date, and several of its statuses and premises have since
+> moved. For anything current, read:
+>
+> - [`../KNOWLEDGE.md`](../KNOWLEDGE.md) **Part 4** — the live decision index (all 111 decisions, with
+>   amendments marked), and Part 5/6 for the reasoning in depth;
+> - [`../adr/README.md`](../adr/README.md) — the ADR index and its **Amendments to register decisions**
+>   table, which records what each ADR changed about an id below.
+>
+> Where this file and `KNOWLEDGE.md` Part 4 disagree, **Part 4 is right.** Known movements since the
+> freeze, as examples rather than an exhaustive list: `LLM-7`'s premise is reversed (tokens, not
+> requests, bind — ADR-0013), `LLM-1`/`LLM-2` now describe a *fallback* and a new Cloud project
+> (ADR-0013), `FE-11` is superseded in proposal (ADR-0014), and `DATA-1`'s sizing premise is superseded
+> (ADR-0009).
+>
+> Two **factual corrections** have been applied to this snapshot rather than left to rot, because they
+> were wrong about the past rather than out of date about the present: the eight
+> `implemented-uncommitted` statuses now name the commit that landed them (the code was committed on
+> 2026-12-18, one day after the freeze), and `PROD-12`'s count of its own list is fixed. Nothing else
+> has been rewritten, and no entry has been re-argued.
+
 Every engineering and product decision taken on this project up to **17 Dec 2026**, harvested from
 `docs/planning/refactor/plan.json` (target_stack, architecture_decisions, work_packages, deferred, risks),
 `docs/research/llm-stack-2026-12.md`, `docs/research/free-hosting-2026-12.md`, `docs/product-analysis.md`,
@@ -14,7 +37,7 @@ Status vocabulary:
 | Status | Meaning |
 |---|---|
 | `implemented` | Code for it is on branch `refactor/coding-practices` (committed) |
-| `implemented-uncommitted` | Code is in the working tree, not yet committed |
+| `implemented-uncommitted` | Code was in the working tree, not yet committed. **No entry carries this status any more** — all eight landed on 2026-12-18 in `c03ab83` (frontend) and `b442e92` (tests), and each now names its commit |
 | `accepted` | Decided and binding, code not written yet |
 | `proposed` | Chosen direction, still needs confirmation/evidence |
 | `deferred` | Explicitly out of scope for now, with a named trigger to revisit |
@@ -89,7 +112,7 @@ Finding ids in the `why` column (`sec-1`, `be-13`, `llm-6`, `fe-10`, …) refer 
 - **Why:** Node 25 is already EOL (odd-numbered, non-LTS). Node 26 is newer but a larger regression surface for Next 15 than the project can test with no eval net. 24.x is the current LTS and is what Vercel will use when `engines` names it explicitly.
 - **Alternatives considered:** `">=20"` (lets Vercel silently pick 26 — the thing we are avoiding); Node 22 (older LTS, no reason).
 - **Trade-offs / costs:** Must be bumped by hand when 24.x leaves maintenance.
-- **Status:** `implemented-uncommitted`
+- **Status:** `implemented` (`c03ab83`, 2026-12-18 — committed the day after this snapshot froze)
 - **How to revisit:** When Node 26 reaches LTS and Next's release notes list it as tested.
 
 ### HOST-8 — Containerised single uvicorn worker, non-root, `$PORT`-driven
@@ -159,7 +182,7 @@ Finding ids in the `why` column (`sec-1`, `be-13`, `llm-6`, `fe-10`, …) refer 
 - **Why:** Removes a whole LLM hop, a second API key on the frontend, and `genkit` + `@genkit-ai/googleai` (a package that **no longer exists under that name** — it is now `@genkit-ai/google-genai`) + `@genkit-ai/next` + `genkit-cli` + `tsx` + `firebase` + `@tanstack-query-firebase/react`. The backend owns the database, so it owns the LLM. Fixes fe-3 (non-async export in a `'use server'` file — an SWC build error that `ignoreBuildErrors` cannot suppress), dx-1/fe-8 (`src/ai/dev.ts` phantom imports), llm-14 (missing `promptDir`) and fe-23 (always-true disclaimer tools) for free.
 - **Alternatives considered:** Upgrading Genkit (`genkit@^1.45.0` + the renamed plugin) and keeping both stacks; keeping Genkit and deleting the Python backend (rejected — the backend owns the DB).
 - **Trade-offs / costs:** **A one-way door for frontend AI.** Any future client-side model call needs a plugin re-added. This should be read as a product decision, not a silent cleanup.
-- **Status:** `implemented-uncommitted` (actions + deps removed in the working tree)
+- **Status:** `implemented` (`c03ab83`, 2026-12-18 — `src/ai/` deleted and the Genkit deps pruned in that commit)
 
 ### LLM-6 — Explicit timeout and retry budget on every Gemini client
 - **Area:** llm / reliability
@@ -410,7 +433,7 @@ Finding ids in the `why` column (`sec-1`, `be-13`, `llm-6`, `fe-10`, …) refer 
 - **Why:** Keeping the browser on the Vercel origin means zero CORS configuration in the normal path, the backend URL stays private, and rate limiting/caching have one place to live. Never `allow_origins=["*"]` with credentials.
 - **Alternatives considered:** A catch-all proxy route handler `src/app/api/backend/[...path]/route.ts` (the hosting research's suggestion — rejected in favour of four typed actions, which give per-endpoint schemas and no accidental passthrough of arbitrary paths); direct browser→backend calls (exposes the URL, needs CORS, needs per-preview-URL regexes).
 - **Trade-offs / costs:** Every call pays a Vercel function hop. The five hardcoded URLs this removes (`localhost:8000/summary` ×2, `127.0.0.1:8000/query`, `127.0.0.1:8000/what-if`, and the dead `localhost:5000/answer`) are gone.
-- **Status:** `implemented-uncommitted`
+- **Status:** `implemented` (`c03ab83`, 2026-12-18 — the server-only client; the `CORSMiddleware` half landed earlier in `f8cb258`)
 
 ### SEC-7 — The committed-secret class of defect gets a CI gate
 - **Area:** security / ci
@@ -510,7 +533,7 @@ Finding ids in the `why` column (`sec-1`, `be-13`, `llm-6`, `fe-10`, …) refer 
 - **Why:** Session decision. 15.3.x carries RSC and Image-optimizer advisories; 15.5.29 is the patched line that **still works with React 18**, so it does not force the React 19 upgrade FE-2 defers. An exact pin means the deployed version is the reviewed version.
 - **Alternatives considered:** `^15` (floats into untested minors on every Vercel build); Next 16 (requires React 19).
 - **Trade-offs / costs:** Manual bumps, and the pin must be revisited whenever a new advisory lands.
-- **Status:** `implemented-uncommitted`
+- **Status:** `implemented` (`c03ab83`, 2026-12-18)
 - **How to revisit:** Bump together with React 19 + Next 16 as one deliberate upgrade PR.
 
 ### FE-4 — Re-enable strict builds: `ignoreBuildErrors` and `ignoreDuringBuilds` deleted
@@ -518,7 +541,7 @@ Finding ids in the `why` column (`sec-1`, `be-13`, `llm-6`, `fe-10`, …) refer 
 - **Decision:** `next.config.ts` is now empty on purpose. Both escapes are gone, so `npm run build` fails on a type error or a lint error.
 - **Why:** Those two flags switched off the only two checks the project had (`fe-10`, `ci-1`) and let every defect the audit found accumulate unseen — including `fe-3`, a `'use server'` violation that `ignoreBuildErrors` *cannot* suppress anyway. With them gone, the CI gate is real. `images.remotePatterns` also went: nothing uses `next/image` (the one remote avatar renders through Radix as a plain `img`).
 - **Trade-offs / costs:** The build can now block on a trivial type error — which is the point.
-- **Status:** `implemented-uncommitted`
+- **Status:** `implemented` (`c03ab83`, 2026-12-18)
 
 ### FE-5 — One shared `useAiFeature` hook + `AiFeaturePanel`/`ChatPanel`
 - **Area:** frontend
@@ -533,14 +556,14 @@ Finding ids in the `why` column (`sec-1`, `be-13`, `llm-6`, `fe-10`, …) refer 
 - **Decision:** Every action returns `ActionResult<T>`; it never throws.
 - **Why:** Next redacts thrown server-action errors to an opaque digest in production, so a user sees nothing actionable and the developer sees a hash. Returning a discriminated union keeps a client-safe message (already sanitised by SEC-4) visible.
 - **Trade-offs / costs:** Every call site must branch on `ok`; no exception-based ergonomics.
-- **Status:** `implemented-uncommitted`
+- **Status:** `implemented` (`c03ab83`, 2026-12-18)
 
 ### FE-7 — Validate backend responses with Zod at the boundary
 - **Area:** frontend
 - **Decision:** `postToBackend(path, body, schema)` parses the response body with a Zod schema before returning, alongside an `AbortSignal.timeout` and a `res.ok` check.
 - **Why:** The frontend's types were fiction (`fe-6`, `IplStats`) — a shape change in the backend surfaced as `undefined` deep in a render. Parsing at the boundary turns that into one clear error.
 - **Trade-offs / costs:** Schemas duplicated across the Pydantic/Zod line; they must be kept in sync by hand.
-- **Status:** `implemented-uncommitted`
+- **Status:** `implemented` (`c03ab83`, 2026-12-18)
 - **How to revisit:** Generate the Zod schemas from the FastAPI OpenAPI document if the surface grows.
 
 ### FE-8 — `next-themes` class strategy, one mounted `Toaster`, hydration-safe storage
@@ -650,7 +673,7 @@ Finding ids in the `why` column (`sec-1`, `be-13`, `llm-6`, `fe-10`, …) refer 
 - **Why:** This proves wiring, error mapping, redaction and the SQL guard — the things that are *provable* without a key. It is only possible because construction moved into lifespan + `Depends` (BE-3); that is the concrete payoff of that refactor.
 - **Alternatives considered:** Recorded cassettes (VCR) against a real key (no key); skipping tests (the repo had none, which is how it got here).
 - **Trade-offs / costs:** It proves **nothing** about answer correctness, that the new model id resolves, or that an embedding call succeeds. The first real request after deployment is the actual integration test.
-- **Status:** `implemented-uncommitted` (8 test modules in `python_backend/tests/`)
+- **Status:** `implemented` (`b442e92`, 2026-12-18 — 8 test modules in `python_backend/tests/`)
 - **How to revisit:** With a key, add a tiny smoke suite (one call per endpoint) gated behind an env var, run manually before each deploy.
 
 ### QA-2 — Accept an unmeasured change in retrieval and answer quality
@@ -835,19 +858,25 @@ Finding ids in the `why` column (`sec-1`, `be-13`, `llm-6`, `fe-10`, …) refer 
 - **Area:** product / engineering
 - **Decision:** Do these regardless of which path is taken: rotate and revoke the committed keys (SEC-2); add `.gitignore` and `requirements.txt` (PROC-4, DEP-1); abstract the model provider (LLM-3); pull or relabel "What-If" as illustrative (LLM-13).
 - **Why:** These are liabilities, not roadmap — they are wrong under every possible future, so they do not need the strategy resolved first.
-- **Status:** 3 of 4 `implemented`; **key rotation and the What-If relabel are still outstanding**
+- **Status:** **2 of 4** `implemented` — `.gitignore` + `requirements.txt` (`PROC-4`, `DEP-1`) and the
+  provider abstraction (`LLM-3`). **Key rotation (`SEC-2`) and the What-If relabel (`LLM-13`) are both
+  still outstanding**, which is 2 of 4 done, not 3.
 
 ---
 
 ## Open items that are decisions *waiting to be made*
 
-Not counted below — recorded so the data/RAG initiative knows what is genuinely undecided:
+Not counted below — recorded so the data/RAG initiative knows what is genuinely undecided.
 
-1. **Per-match CSVs vs the single `all_matches.csv`** for the Cricsheet ETL — no decision exists yet.
-2. **Target schema for the 2008-2026 database**, including the attribute join that restores bowler type and handedness from `people.csv` + a second source (K1 / DATA-5).
-3. **Whether a prose/definitions document corpus is added alongside the exemplar index** (the additive case noted in RAG-3).
-4. **Pipeline idempotency, validation and refresh cadence** for the ETL.
-5. **Whether the ~95 schema-bound few-shots are re-authored, auto-migrated, or regenerated** (RAG-7's gate is the tripwire; the policy is undecided).
+**All five have since been answered** by the data/RAG design run (2026-12-18), which is exactly what
+this list was written to trigger. The ADR links are the live record; the wording below is left as it
+was so the question each ADR answers is still visible.
+
+1. **Per-match CSVs vs the single `all_matches.csv`** for the Cricsheet ETL — no decision exists yet. → **Resolved by [ADR-0002](../adr/0002-combined-csv-for-deliveries-info-files-for-matches.md)**: deliveries from the combined CSV, the match dimension from the per-match `_info.csv` files (both, for different things).
+2. **Target schema for the 2008-2026 database**, including the attribute join that restores bowler type and handedness from `people.csv` + a second source (K1 / DATA-5). → **Resolved by [ADR-0003](../adr/0003-model-first-star-schema-derived-semantic-columns.md)** (model-first star schema, derived columns as the semantic layer) and **[ADR-0005](../adr/0005-integer-surrogate-keys-cricsheet-natural-key.md)** (surrogate keys with the Cricsheet id as natural key); the attribute join is re-scoped by **[ADR-0012](../adr/0012-unknown-lookup-row-for-missing-attributes.md)** to 461 of 812 squad players behind an `'Unknown'` row, and the second source stays an **owner decision**.
+3. **Whether a prose/definitions document corpus is added alongside the exemplar index** (the additive case noted in RAG-3). → **Resolved by [ADR-0007](../adr/0007-index-only-nl-sql-pairs.md)**: no — only NL→SQL pairs are indexed; glossary, table docs and coverage notes are **stuffed** (and trimmed to ~1,700 tokens once ADR-0013 made tokens the binding limit).
+4. **Pipeline idempotency, validation and refresh cadence** for the ETL. → **Resolved by [ADR-0009](../adr/0009-committed-gzip-checksum-reproducibility.md)**: a committed gzip under a checksum contract, four blocking validation axes, a failed validation leaves the previous artifact published, 1–2 refreshes/year.
+5. **Whether the ~95 schema-bound few-shots are re-authored, auto-migrated, or regenerated** (RAG-7's gate is the tripwire; the policy is undecided). → **Resolved by [ADR-0007](../adr/0007-index-only-nl-sql-pairs.md)**: re-authored as a 120–180-pair corpus v2 bucketed by intent, with **[ADR-0011](../adr/0011-parity-harness-is-a-regression-detector.md)** setting how the rebuilt answers are judged (regression detector, not acceptance gate).
 
 ---
 
@@ -869,4 +898,8 @@ Not counted below — recorded so the data/RAG initiative knows what is genuinel
 | **Total** | **95** |
 
 Status split (mixed entries counted by their leading status; PROD-12 is itemised rather than single-status):
-`implemented` 52 · `accepted` 20 · `implemented-uncommitted` 8 · `deferred` 8 · `proposed` 5 · `superseded` 1 · itemised 1.
+`implemented` **60** · `accepted` 20 · `deferred` 8 · `proposed` 5 · `superseded` 1 · itemised 1 = **95**.
+
+The split used to read `implemented` 52 · `implemented-uncommitted` 8. Those eight were committed on
+2026-12-18 (`c03ab83`, `b442e92`) — one day after this snapshot froze — so the column moved, not the
+decisions: `HOST-7`, `LLM-5`, `SEC-6`, `FE-3`, `FE-4`, `FE-6`, `FE-7`, `QA-1`.

@@ -11,21 +11,23 @@
 
 - The original Gemini keys (`AIzaSyCG…`, `AIzaSyAm…`) were committed to this **public** repo. Google does **not** auto-revoke leaked Gemini keys (GitHub secret scanning has no partner pattern for them), so they must be treated as live until the owner deletes them in Google AI Studio.
 - The constraint is **free, no card**. GitHub Models (retired 2026-07-30), Mistral (free mode has no API), SambaNova (retired) and Cerebras (card + expiring credit) are out.
-- Gemini's free tier is now ~**20 requests/day per model per Cloud project**. WicketWise makes ~4–6 LLM calls per question (table selection → SQL → optional repair → formatting; summaries add a name-extraction call), so Gemini alone ≈ 4 questions/day.
+- Gemini's free tier is now ~**20 requests/day per model per Cloud project**. The pipeline **as it ships today** makes ~4–6 LLM calls per question (table selection → SQL → optional repair → formatting; summaries add a name-extraction call), so Gemini alone ≈ 4 questions/day.
+- **That call count is not the one to plan against.** [ADR-0006](../adr/0006-delete-table-selection-stuff-whole-schema.md) deletes the table-selection stage, so the designed pipeline is **2–3 chat calls** (text-to-SQL → optional repair → formatting; summaries add a name-extraction call, taking it to 3–4) **plus one `embed_query`** per question. §2 and §3 below are costed against *that* pipeline, not the shipped one.
 
 ## 2. Decision
 
 | Role | Provider | Default model (env-overridable) | Why |
 |---|---|---|---|
-| Deterministic chat: table selection, text-to-SQL, SQL repair | **Groq** | `openai/gpt-oss-120b` (verify availability in the Groq console) | Free, no card, OpenAI-compatible; ~30 RPM / ~1,000 requests/day / **~8K tokens/min / ~200K tokens/day** |
+| Deterministic chat: text-to-SQL, SQL repair (**no table-selection stage** — ADR-0006 deletes it) | **Groq** | `openai/gpt-oss-120b` (verify availability in the Groq console) | Free, no card, OpenAI-compatible; ~30 RPM / ~1,000 requests/day / **~8K tokens/min / ~200K tokens/day** |
 | Prose formatting / what-if | **Groq** | same, or `llama-3.1-8b-instant` if TPM-bound | The 8B model trades SQL quality for 70K TPM — and its **request cap drops to ~250/day**, so it is a per-minute release valve, not extra daily capacity |
-| Embeddings for the few-shot index | **Gemini** (new key) | `models/gemini-embedding-001` | Groq has no embeddings. 114 corpus documents batch into ~2–4 API requests per build (100 texts per request), but the dump lives in `/tmp` on Render, so the build repeats **on every cold start** — not once per deploy (see the consequences below) |
+| Embeddings for the few-shot index | **Gemini** (new key) | `models/gemini-embedding-001` | Groq has no embeddings. 114 corpus documents batch into ~2–4 API requests per build (100 texts per request), but the dump lives in `/tmp` on Render, so the build repeats **on every cold start** — not once per deploy (LLM-7 in §5 is the fix; see the consequences below) |
+| Query embedding on the hot path | **Gemini** (same key) | same | **One `embed_query` per cold question**, on the *same* ~20 req/day/model/project budget as the index build. That caps the dense retrieval leg at ~20 distinct questions/day, so retrieval **must answer from the lexical leg alone** when the quota or the endpoint is gone (`nfr-4c`, [DESIGN.md](../design/data-and-rag/DESIGN.md) §Retrieval: flagged `retrieval=lexical-only`, never failed). A 512-entry `embed_query` LRU only helps repeats |
 | Fallback chat on Groq 429/outage | **Gemini** (new key) | `gemini-3.5-flash` — **this id only** | Keeps the demo alive; only ~20/day, so it is a safety net, not capacity. It is also the newest Gemini id that still honours `temperature=0` |
 
 The new Gemini key must live in a **new** Google Cloud project (quota is per project) and be restricted to the *Generative Language API*.
 
-**What actually binds on Groq: the daily token cap, not the request count.** At ~4–6 calls and roughly
-5,000–13,000 tokens per question (today's `sql_generation` prompt measures 4,336 tokens; ADR-0006 +
+**What actually binds on Groq: the daily token cap, not the request count.** At 2–3 chat calls and
+roughly 5,000–13,000 tokens per question (today's `sql_generation` prompt measures 4,336 tokens; ADR-0006 +
 ADR-0007 would take it to 8,500–9,700, before the formatter's up-to-`PROMPT_MAX_ROWS` rows), ~200K
 tokens/day works out at **~15–40 questions/day** — the ~1,000 RPD headline is never reached, and
 ~8K TPM means **well under one question per minute** inside that day. Both limits are
@@ -36,9 +38,9 @@ research-derived from vendor docs, not measured ([free-llm-providers-2026-12.md]
 `_FIXED_SAMPLING_AND_NO_PREFILL_MODELS` (`chat_models.py:1689-1707`), whose members have
 `temperature`/`top_p`/`top_k` **stripped with only a warning**: every `gemini-4-*` id
 (`-hydrogen`, `-neon`, `-carbon`), `gemini-3.6/3.7/3.8-flash` and `gemini-3.5-flash-lite`. Because the
-fallback carries the deterministic stages, picking one of those would silently move table selection,
-text-to-SQL and repair from temperature 0 to default sampling on every Groq 429, with nothing in the
-response to show it. Plain `gemini-3.5-flash` is explicitly *not* on the list — which is why it is the
+fallback carries the deterministic stages, picking one of those would silently move text-to-SQL and
+repair from temperature 0 to default sampling on every Groq 429, with nothing in the response to show
+it. Plain `gemini-3.5-flash` is explicitly *not* on the list — which is why it is the
 `GEMINI_CHAT_MODEL` default in §4, in `python_backend/config.py:100` and in `render.yaml`
 ([llm-stack-2026-12.md](../research/llm-stack-2026-12.md) §Recommended IDs).
 
@@ -52,8 +54,9 @@ response to show it. Plain `gemini-3.5-flash` is explicitly *not* on the list �
 | OpenRouter `:free` | Many models | 50 requests/day account-wide | Rejected |
 
 Consequences to manage:
-- **Token budget, not request budget, is the Groq limit — per minute *and* per day.** Keep prompts small: schema context only for selected tables, `RAG_K` few-shots, `PROMPT_MAX_ROWS` (default 50) rows to the formatter. `RAG_K` and `PROMPT_MAX_ROWS` are therefore capacity knobs, not just quality knobs. A 429 must surface as a friendly "busy — try again in a minute", not a 502. ADR-0013 records what this inversion does to ADR-0006/ADR-0007.
+- **Token budget, not request budget, is the Groq limit — per minute *and* per day.** Keep prompts small. The levers are no longer "describe fewer tables": ADR-0006 stuffs the **whole schema** — **17 tables**, last measured at ~981 tokens over a smaller 14-table list and **due a real-tokenizer re-measurement** (ADR-0006 retired the old 981-vs-983 comparison as inside its own ±15% error bar). What is left to trim is ADR-0007's stuffed context — glossary, table docs and coverage notes cut from ~5,340 to ~**1,700 tokens** — plus `RAG_K` few-shots and `PROMPT_MAX_ROWS` (default 50) rows to the formatter. `RAG_K` and `PROMPT_MAX_ROWS` are therefore capacity knobs, not just quality knobs. A 429 must surface as a friendly "busy — try again in a minute", not a 502. ADR-0013 records what this inversion does to ADR-0006/ADR-0007.
 - **Embeddings are the first quota to exhaust, and they fail hard.** `INDEX_CACHE_DIR` is `/tmp/wicketwise-index` (`render.yaml`) — tmpfs on the free instance, which also sleeps after 15 idle minutes — so the index dump does **not** survive a restart or a wake, and a rebuild costs ~2–4 Gemini embedding requests *per cold start* against a ~20/day/model/project budget. When those requests 429, `build_planners()` raises `UpstreamLLMError` (`main.py:558-560`) and the graph is never built, so **every analysis endpoint returns a 500** — not a degraded answer. Two mitigations, in order: (1) **LLM-7** below, ship the dump with the artifact so runtime needs zero embedding calls; (2) LLM-3 maps an embeddings 429 to the same friendly "busy" error rather than a generic upstream failure.
+  **The hot path spends embeddings too.** Even with LLM-7 shipped, every *cold* question costs one `embed_query` against the same ~20/day budget — ~20 distinct questions/day for the dense leg, against a capacity target of 300. That is why the degradation rule is part of the design and not a nicety: on an embedding 429, timeout or outage, retrieval runs the **lexical leg alone**, RRF fuses one leg, and the answer is flagged `retrieval=lexical-only` rather than failed (`nfr-4c`). The lexical resolver itself costs zero embedding calls, which under a token-bound provider is also zero tokens.
 - **Data use.** Free tiers may log/train on prompts (Gemini's terms allow human review). Public cricket questions are fine; the UI should say "don't enter personal information".
 - **Model churn.** Groq's catalogue changes; ids stay in env vars, and `/health` should report the configured provider + model.
 

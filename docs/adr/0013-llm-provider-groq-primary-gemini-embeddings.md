@@ -77,7 +77,8 @@ Studio, not as an observation.
 |---|---|---|---|
 | Deterministic chat: text-to-SQL, SQL repair | **Groq** | `openai/gpt-oss-120b` | ~8K tokens/**minute** *and* ~200K tokens/**day** |
 | Prose formatting / what-if | **Groq** | same, or `llama-3.1-8b-instant` when TPM-bound (70K TPM, lower quality, **and its request cap drops to ~250/day**) | ~8K / 70K TPM |
-| Embeddings for the few-shot index | **Gemini**, new key | `models/gemini-embedding-001` @ 768 dims | ~20 req/day — ~2–4 requests per index build, **per cold start** (see Risks) |
+| Embeddings for the few-shot index | **Gemini**, new key | `models/gemini-embedding-001` @ 768 dims | ~20 req/day — ~2–4 requests per index build, and that build recurs **per cold start, not per deploy**, because `INDEX_CACHE_DIR` is tmpfs `/tmp` (see Risks; task `LLM-7` in [`../planning/06-llm-provider.md`](../planning/06-llm-provider.md) §5 is the fix) |
+| Query embedding on the hot path | **Gemini**, same key | same | ~20 req/day — **one `embed_query` per cold question** on the same budget, so the dense retrieval leg must degrade to lexical-only when it is gone (`nfr-4c`) |
 | Fallback chat on Groq 429 or outage | **Gemini**, new key | `gemini-3.5-flash` — **this id only** | ~20 req/day — a safety net, not capacity |
 
 `gemini-3.5-flash` is not a conservative default, it is the **only** safe one: `langchain_google_genai`
@@ -91,7 +92,7 @@ The new Gemini key must live in a **new Google Cloud project** (quota is per pro
 the old project inherits nothing) and be restricted to the *Generative Language API*. Model ids stay in
 environment variables (`LLM-3`); `/health` reports the configured provider and model.
 
-The design sketch, the env-var set and tasks `LLM-1`…`LLM-6` live in
+The design sketch, the env-var set and tasks `LLM-1`…`LLM-7` live in
 [`../planning/06-llm-provider.md`](../planning/06-llm-provider.md) §4–§5.
 
 ## Rationale
@@ -108,7 +109,7 @@ The arithmetic, using this project's own measured prompt sizes:
 | Prompt | Tokens | Source |
 |---|---|---|
 | `sql_generation` today | **4,336** | measured, ADR-0006 |
-| `sql_generation` under ADR-0006 + ADR-0007 | **8,500–9,700** | measured components: whole schema 981 + glossary ~2,400 + table docs ~1,540 + coverage ~1,400 + k exemplars at ~770 each |
+| `sql_generation` under ADR-0006 + ADR-0007 | **8,500–9,700** | measured components: whole schema ~981 (14-table rendering; 17 tables now specified, so this is a lower bound) + glossary ~2,400 + table docs ~1,540 + coverage ~1,400 + k exemplars at ~770 each |
 | Groq free budget, `openai/gpt-oss-120b` | **~8,000 / minute** and **~200,000 / day** | vendor docs, unverified |
 
 **A single proposed `sql_generation` prompt is larger than the entire per-minute budget.** Add the
@@ -128,13 +129,18 @@ is the one nobody expected:
 
 This is deliberately split, because the two retrieval ADRs are not equally exposed.
 
-- **ADR-0006 survives, on a different argument.** Its load-bearing *measurement* is
-  provider-independent: the whole 14-table schema renders at **981 tokens**, *less* than today's
-  5-table selection at **983**. Deleting the stage therefore removes one chat call **and** one embed
-  call at no token cost at all. Under a TPM-bound provider that is strictly better than before — a
-  deleted call is a deleted prompt. What must be struck from ADR-0006 is the sentence "calls, not
-  tokens, are the binding limit" (it is now the reverse) and its revisit trigger "if Gemini's free-tier
-  RPM turns out to be generous" (answered: it is ~20/day — see `LLM-7`).
+- **ADR-0006 survives, on a different argument.** Deleting the stage removes one chat call **and** one
+  embed call, and under a TPM-bound provider a deleted call is a deleted prompt: the stage spent its own
+  instructions plus its retrieved exemplars, so the saving is in the budget that now binds. What must be
+  struck from ADR-0006 is the sentence "calls, not tokens, are the binding limit" (it is now the
+  reverse) and its revisit trigger "if Gemini's free-tier RPM turns out to be generous" (answered: it is
+  ~20/day — see the register's `LLM-7`).
+  **Correction, 2026-12-20:** this ADR originally rested that bullet on "the whole 14-table schema
+  renders at 981 tokens, less than today's 983-token 5-table selection". ADR-0006 has since **retired
+  that comparison** — both figures are `chars ÷ 4` at ±15%, a 0.2% gap decides nothing, and they are not
+  like-for-like — and the schema it now specifies is **17 tables**, pending a real-tokenizer
+  re-measurement. The conclusion is unchanged; the evidence for it is the structural one (a silently
+  omitted table is unrepresentable) plus the deleted-prompt saving, not the 981-vs-983 number.
 - **ADR-0007's stuffing strategy is genuinely re-opened.** The prompt growth from 4,336 to
   8,500–9,700 tokens is almost entirely ADR-0007's ~**5,340 stuffed tokens** (glossary, table docs,
   coverage notes) plus `k` exemplars, *not* the schema. ADR-0007 chose stuffing over retrieval because
@@ -149,7 +155,7 @@ This is deliberately split, because the two retrieval ADRs are not equally expos
   index dump. Order matters here exactly as it did in ADR-0006.
 
 Nothing in that re-opening is settled here. ADR-0007 is `Proposed` and unimplemented; this ADR records
-that **its premise must be re-argued against a token budget before any `DATA-*` or `LLM-1`…`LLM-6`
+that **its premise must be re-argued against a token budget before any `DATA-*` or `LLM-1`…`LLM-7`
 work starts**, which is the cheap ordering, not a new design.
 
 ### Why not simply keep the pipeline small instead
@@ -165,7 +171,9 @@ changed with it.
 
 - The demo becomes showable: ~1,000 requests/day instead of ~4 questions/day.
 - Embeddings keep working: 114 corpus documents batch at 100 texts/request, so an index build is ~2–4
-  API requests.
+  API requests. That cost is **per cold start, not per deploy** — the dump lives in tmpfs `/tmp` on an
+  instance that sleeps after 15 idle minutes — until task `LLM-7` (`06` §5) ships the dump with the
+  artifact, which is what turns it into a build-time cost paid once.
 - An OpenAI-compatible client leaves the door open to Cloudflare and OpenRouter with no further
   rewrite.
 - The provider switch is confined to `python_backend/llm.py` + `config.py`, exactly as `BE-3`'s DI seam
@@ -213,11 +221,15 @@ changed with it.
   the token budget above stays an estimate and this ADR's revisit trigger cannot fire.
 - Fallback via LangChain's `.with_fallbacks([...])`, armed on rate-limit and 5xx **only** — never on a
   malformed-SQL error, which would spend the ~20/day budget on a bug.
-- `06-llm-provider.md` §2 lists "table selection" as a Groq role. ADR-0006 deletes that stage; whichever
-  lands first, the other document is wrong — so `LLM-1` and the ADR-0006 work must not be scheduled
-  independently.
+- `06-llm-provider.md` §2 **no longer lists "table selection" as a Groq role** (corrected 2026-12-20);
+  its §1 now costs the designed pipeline at 2–3 chat calls plus one `embed_query`, with the shipped
+  4–6-call figure labelled as today's code. The scheduling constraint stands regardless: `LLM-1` and
+  the ADR-0006 work must not be scheduled independently, because whichever lands first changes the
+  prompt the other one budgets for.
 - The `LLM-n` ids in `06` §5 are **task** ids local to that document and are not the register's `LLM-n`
-  decision ids. `LLM-15` is the register id for this decision.
+  decision ids. `LLM-15` is the register id for this decision. In particular the register's `LLM-7` is
+  the "RPM is the binding limit" decision this ADR amends, while `06`'s `LLM-7` is the prebuilt-index
+  task; where this ADR means the task it says "task `LLM-7`".
 - The shared secret is a separate decision (`SEC-8`): one value, named `API_SHARED_SECRET` on Render
   and `BACKEND_SHARED_SECRET` on Vercel, sent as the `x-api-key` header.
 
@@ -233,7 +245,7 @@ changed with it.
 ## References
 
 - [`../planning/06-llm-provider.md`](../planning/06-llm-provider.md) — the accepted plan, env vars and
-  tasks `LLM-1`…`LLM-6`
+  tasks `LLM-1`…`LLM-7`
 - [`../research/free-llm-providers-2026-12.md`](../research/free-llm-providers-2026-12.md) — provider
   survey and free-tier figures
 - [`../research/llm-stack-2026-12.md`](../research/llm-stack-2026-12.md) — LangChain 1.x client surface

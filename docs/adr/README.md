@@ -8,7 +8,7 @@ choice, the honest trade-off, and the condition under which it should be revisit
 *immutable once accepted* — to change a decision, write a new ADR that supersedes the old one.
 
 **Start with [`../KNOWLEDGE.md`](../KNOWLEDGE.md).** It is the engineer's guide to this project: a
-concepts primer, the full decision index (110 decisions, not just the 14 with ADRs), and lessons
+concepts primer, the full decision index (111 decisions, not just the 15 with ADRs), and lessons
 learned. These ADRs are the depth behind its most load-bearing entries.
 
 ## Index
@@ -29,15 +29,17 @@ learned. These ADRs are the depth behind its most load-bearing entries.
 | [0012](0012-unknown-lookup-row-for-missing-attributes.md) | Missing player attributes are an `'Unknown'` lookup row, never `NULL` | Proposed | data / honesty | 2026-12-18 |
 | [0013](0013-llm-provider-groq-primary-gemini-embeddings.md) | Groq is the primary chat/SQL provider; a new Gemini key serves embeddings and fallback | Accepted (direction) | llm / provider | 2026-12-18 |
 | [0014](0014-route-based-frontend-navigation.md) | Route segments, not React state or search params, carry feature identity | Proposed | frontend / navigation | 2026-12-18 |
+| [0015](0015-split-input-token-from-border-token.md) | `--input` is split from `--border` so control boundaries meet WCAG 1.4.11 | Proposed | frontend / accessibility | 2026-12-20 |
 
-0001–0012 come from the data/RAG design run. 0013 and 0014 were taken afterwards, from
+0001–0012 come from the data/RAG design run. 0013, 0014 and 0015 were taken afterwards, from
 [`../planning/06-llm-provider.md`](../planning/06-llm-provider.md) and
 [`../planning/05-frontend-ux-and-navigation.md`](../planning/05-frontend-ux-and-navigation.md) §4/§10.
 
-Three summaries from `05` §10 are **not yet promoted** and have no number: **ADR-B** (`--input` split
-from `--border` for WCAG 1.4.11), **ADR-C** (shared links pre-fill, never auto-run) and **ADR-D**
-(in-flight requests live in the dashboard layout). ADR-C and ADR-D are carried as consequences inside
-ADR-0014; ADR-B is independent and still needs writing.
+`05` §10 drafted four summaries, lettered **ADR-A…ADR-D**, and all four now have a home: **ADR-A** is
+ADR-0014, **ADR-B** is ADR-0015, and **ADR-C** (shared links pre-fill, never auto-run) and **ADR-D**
+(in-flight requests live in the dashboard layout) are carried as consequences inside ADR-0014 rather
+than numbered separately — they are inseparable from the routing decision, while the token split is
+not.
 
 ## Reading order
 
@@ -58,13 +60,14 @@ Then, before writing any of it:
    0006 and 0007 were argued on "calls, not tokens, are the binding limit"; Groq inverts that. Read
    0013 *after* 0006/0007 so the inversion lands on an argument you already hold, but **before** any
    `DATA-*` or `LLM-*` implementation.
-8. **0014** — the frontend half, independent of 1–7.
+8. **0014 → 0015** — the frontend half, independent of 1–7: where feature identity lives, then the
+   one token value that fails WCAG 1.4.11 today. 0015 is a Phase 0 fix and lands first in practice.
 
 ## Status vocabulary
 
 | Status | Meaning |
 |---|---|
-| **Proposed** | Chosen direction, under review. The eleven `Proposed` ADRs here are planning artifacts: **nothing in them is implemented**, and `python_backend/` and `src/` are untouched. |
+| **Proposed** | Chosen direction, under review. The twelve `Proposed` ADRs here are planning artifacts: **nothing in them is implemented**, and `python_backend/` and `src/` are untouched. |
 | **Accepted** | Decided and binding. Either already implemented, or restating a decision that is. ADR-0008 is the only one of these: it restates implemented `RAG-3`. |
 | **Accepted (direction)** | The owner has accepted the direction and it is binding, but **nothing is implemented and it is not yet buildable** — it still depends on owner actions (approval, accounts, keys). ADR-0001 (awaiting approval of the data/RAG plan) and ADR-0013 (awaiting two provider accounts) are both in this state. |
 | **Deprecated** | No longer relevant. |
@@ -116,14 +119,14 @@ Then, before writing any of it:
 
 | Artifact | What it holds | Tracked? |
 |---|---|---|
-| [`../KNOWLEDGE.md`](../KNOWLEDGE.md) | All 110 decisions, concepts primer, lessons learned | yes |
+| [`../KNOWLEDGE.md`](../KNOWLEDGE.md) | All 111 decisions, concepts primer, lessons learned | yes |
 | [`../HANDOFF.md`](../HANDOFF.md) | Where the work stands, owner actions, environment quirks | yes |
 | [`../design/data-and-rag/DESIGN.md`](../design/data-and-rag/DESIGN.md) | The full recommended design these ADRs come from | yes |
 | [`../design/data-and-rag/architecture.html`](../design/data-and-rag/architecture.html) | The system diagram | yes |
 | [`../design/navigation/`](../design/navigation/) | Current-state navigation map + the two candidates behind ADR-0014 | yes |
 | [`../product-analysis.md`](../product-analysis.md) | Product, market and risk analysis (K1, K4, K7) | yes |
 | [`../research/decision-register-2026-12.md`](../research/decision-register-2026-12.md) | The 95-entry source register, **frozen at 2026-12-17** | yes |
-| [`../planning/`](../planning/) | `00-vision` · `01-requirements-and-capacity` · `02-data-sources` · `03-roadmap-and-tasks` · `04-pre-mortem` · [`05-frontend-ux-and-navigation`](../planning/05-frontend-ux-and-navigation.md) (→ ADR-0014) · [`06-llm-provider`](../planning/06-llm-provider.md) (→ ADR-0013) · `tasks.json` | yes |
+| [`../planning/`](../planning/) | `00-vision` · `01-requirements-and-capacity` · `02-data-sources` · `03-roadmap-and-tasks` · `04-pre-mortem` · [`05-frontend-ux-and-navigation`](../planning/05-frontend-ux-and-navigation.md) (→ ADR-0014, ADR-0015) · [`06-llm-provider`](../planning/06-llm-provider.md) (→ ADR-0013) · `tasks.json` | yes |
 | [`../planning/refactor/`](../planning/refactor/) | `audit-findings.json` / `.md` (125 findings) and `plan.json` / `README.md` (the refactor plan) | yes |
 
 **The register is frozen; this index is not.** `decision-register-2026-12.md` is a snapshot of the

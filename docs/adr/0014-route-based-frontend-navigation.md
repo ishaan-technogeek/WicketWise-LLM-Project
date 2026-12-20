@@ -109,11 +109,11 @@ that fit in 30–60 minutes each with a clean revert at every step. Workspace's 
 and the history rail — are *additions to a working information architecture*, not prerequisites for
 one, and are grafted in Phase 3 (`FE-NAV-15`).
 
-This ADR covers **ADR-A** of `05` §10. Three further summaries in that section are not yet promoted to
-ADRs: **ADR-B** (`--input` split from `--border` for WCAG 1.4.11), **ADR-C** (shared links pre-fill, never
-auto-run), **ADR-D** (in-flight requests and transcripts live in the dashboard layout). ADR-C and ADR-D
-are *recorded here as consequences* because they are inseparable from the routing decision; ADR-B is
-independent and awaits its own number.
+This ADR covers **ADR-A** of `05` §10. Of the three further summaries in that section, **ADR-C**
+(shared links pre-fill, never auto-run) and **ADR-D** (in-flight requests and transcripts live in the
+dashboard layout) are *recorded here as consequences*, because they are inseparable from the routing
+decision and have no life of their own. **ADR-B** (`--input` split from `--border` for WCAG 1.4.11) is
+independent of routing and is now [ADR-0015](0015-split-input-token-from-border-token.md).
 
 ## Rationale
 
@@ -147,8 +147,9 @@ task reads. That is what keeps a navigation rewrite from endangering a just-fini
   and it must not lag behind it.
 - A bad URL is now a 404 rather than a silent no-op; `/_not-found` has to exist.
 - Per-slug request-store state must be bounded, or it grows unboundedly across a long session.
-- Form inputs look heavier once `--input` is split from `--border` (ADR-B, not yet numbered) — a
-  deliberate correctness trade, not taste.
+- Form inputs look heavier once `--input` is split from `--border`
+  ([ADR-0015](0015-split-input-token-from-border-token.md)) — a deliberate correctness trade, not
+  taste.
 
 ### Risks
 
@@ -185,6 +186,8 @@ task reads. That is what keeps a navigation rewrite from endangering a just-fini
   `FE-13` (a11y as an acceptance gate), `SEC-5` (simulated login), `PROC-5` (disjoint file ownership)
 - [ADR-0013](0013-llm-provider-groq-primary-gemini-embeddings.md) — why an auto-running shared link is
   expensive: the token, not request, budget is what a stray page load burns
+- [ADR-0015](0015-split-input-token-from-border-token.md) — the `--input` / `--border` token split
+  (`05` §10's ADR-B), carried here only as a consequence
 
 ## References
 

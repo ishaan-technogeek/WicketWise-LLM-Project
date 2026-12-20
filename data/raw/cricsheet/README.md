@@ -1,6 +1,8 @@
 # Cricsheet IPL snapshot — raw, immutable
 
-**Attribution (required by the licence):** Contains information from [Cricsheet](https://cricsheet.org/), which is made available under the [Open Data Commons Attribution License (ODC-By) v1.0](https://opendatacommons.org/licenses/by/1-0/). The full licence text ships alongside the data as `LICENSE.txt`.
+**Attribution (required by the licence):** Contains information from [Cricsheet](https://cricsheet.org) which is made available under the [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/). The full licence text (ODC-By 1.0) ships alongside the data as `LICENSE.txt`.
+
+That notice sentence is the project's **one canonical wording** — reproduced verbatim from [docs/planning/02-data-sources.md](../../../docs/planning/02-data-sources.md) §5.2(a). Do not reword it here: §9 of that document greps every carrier for this exact string.
 
 This folder holds the **unmodified** files downloaded from Cricsheet, committed so every build of the WicketWise database is reproducible from git alone. Nothing here is edited by hand; a refresh adds a **new dated folder** next to this one.
 

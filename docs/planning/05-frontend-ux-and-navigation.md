@@ -773,20 +773,28 @@ Steps
 2. First focusable node is `<SkipLink href="#main-content">` (`sr-only focus:not-sr-only`, N-09).
 3. Render `<SiteHeader>` (client: `SidebarTrigger`, title, `ThemeToggle`, `ProfileMenu`), then
    `<main id="main-content" tabIndex={-1}>{children}</main>`.
-4. Host `DashboardProvider` here so history does not remount across routes.
-5. Move `ProfileDropdown` out of `dashboard/page.tsx:230-305`; drop the `picsum.photos` avatar for
+4. After `</main>`, render the **`<footer>` landmark** that §6's landmark list promises — the one
+   element in that list no task produced. Keep it empty of content here except the attribution
+   slot: data task **DB-6** (`03`) owns the `<Attribution />` component and the ODC-By notice string
+   that fills it (`02` §5.2(b)), and every screen showing a derived answer sits under
+   `/dashboard/*`, so this one mount discharges ODC-By §4.3 for the whole product. **Whichever of
+   the two tasks lands first adds the element; whichever lands second keeps it** and only fills the
+   slot — do not delete a `<footer>` DB-6 already added, and do not inline the notice text here.
+5. Host `DashboardProvider` here so history does not remount across routes.
+6. Move `ProfileDropdown` out of `dashboard/page.tsx:230-305`; drop the `picsum.photos` avatar for
    initials (T-08); wrap the dialog fields in a `<form>` with `name` + `autoComplete` (S-06); and
    either persist name/email or change the copy that promises it (S-05) — pick one and say which
    in the commit body.
-6. `<h1>` in the header gets `min-w-0 truncate` (C-06) **until** FE-NAV-8 moves the `<h1>` to the
+7. `<h1>` in the header gets `min-w-0 truncate` (C-06) **until** FE-NAV-8 moves the `<h1>` to the
    page, at which point the header's text becomes a `<p>`/link.
-7. `dashboard/page.tsx` keeps rendering today's panels from `useState`. **No URL change in this
+8. `dashboard/page.tsx` keeps rendering today's panels from `useState`. **No URL change in this
    task.**
 
 Acceptance: collapsing the sidebar and reloading preserves the collapsed state with no flash;
 Tab from the top of the document hits the skip link first and activating it moves focus into
-`<main>`; no `picsum.photos` request in the network panel; the profile dialog saves on Enter; the
-app behaves identically otherwise.
+`<main>`; the document exposes `banner` / `main` / `contentinfo` landmarks (the `<footer>` is
+present even while empty, so DB-6 has somewhere to mount); no `picsum.photos` request in the
+network panel; the profile dialog saves on Enter; the app behaves identically otherwise.
 Verify: the four npm commands; preview; keyboard check; network panel.
 Commit: `refactor(frontend): make the dashboard layout a real server shell`
 
@@ -1170,11 +1178,19 @@ Disjoint sets, safe to run at the same time:
 ## 10. Decision records to add
 
 Proposed ADR summaries, in the skill's standard format (Context → Decision → Consequences),
-status **Proposed**, 1–2 pages each when written out. **Another workflow owns `docs/adr/`** — do
-not create files there from this plan. Hand these summaries to whoever owns that folder;
-suggested numbering is theirs to assign.
+status **Proposed**, 1–2 pages each when written out.
 
-**ADR-A — Route segments, not search params, carry feature identity**
+**All four are now placed** (2026-12-20) — this section is the summary, [`docs/adr/`](../adr/README.md)
+holds the records:
+
+| Summary here | Where it lives now |
+|---|---|
+| **ADR-A** — route segments carry feature identity | [ADR-0014](../adr/0014-route-based-frontend-navigation.md) |
+| **ADR-B** — `--input` split from `--border` (WCAG 1.4.11) | [ADR-0015](../adr/0015-split-input-token-from-border-token.md) — numbered separately because it is independent of routing and lands in Phase 0, ahead of it |
+| **ADR-C** — shared links pre-fill, never auto-run | **Inside ADR-0014** (Decision + Risks), not a separate record: it is a property of putting the question in the URL and has no life apart from that decision |
+| **ADR-D** — in-flight requests live in the dashboard layout | **Inside ADR-0014** (Decision + Positive consequences), same reason: the layout-hosted store is what makes segment navigation safe |
+
+**ADR-A — Route segments, not search params, carry feature identity** → [ADR-0014](../adr/0014-route-based-frontend-navigation.md)
 *Context:* `/dashboard` selects eight features with `useState`, so nothing is deep-linkable, Back
 exits the dashboard, and the whole feature surface ships before first paint (N-01…N-03, N-10,
 N-11). Two designs were specified in full: route segments and a single workspace page driven by
@@ -1192,7 +1208,7 @@ no-op. *Alternatives:* workspace + `?tool=` (rejected: a param-reading page is a
 either plan sitting on the critical path); `?feature=` as a minimal patch (rejected: pays for the
 URL without getting the conventions).
 
-**ADR-B — `--input` is split from `--border` to satisfy WCAG 1.4.11**
+**ADR-B — `--input` is split from `--border` to satisfy WCAG 1.4.11** → [ADR-0015](../adr/0015-split-input-token-from-border-token.md)
 *Context:* `--border` and `--input` hold identical values in both palettes, so every text box,
 select trigger and outline button draws a 1.24:1 (light) / 1.15:1 (dark) boundary against a
 required 3.0:1.
@@ -1208,7 +1224,7 @@ a deliberate correctness trade, not taste. *Alternatives:* raising both tokens (
 divider in the app darkens); a per-component border override (rejected: the token exists for
 exactly this).
 
-**ADR-C — Shared links pre-fill the question; they never auto-run the analysis**
+**ADR-C — Shared links pre-fill the question; they never auto-run the analysis** → recorded inside [ADR-0014](../adr/0014-route-based-frontend-navigation.md)
 *Context:* Answers come from a metered, rate-limited LLM call behind a free-tier backend that
 sleeps after 15 minutes and takes ~60 s to wake. Putting state in the URL makes a result
 shareable for the first time.
@@ -1221,7 +1237,7 @@ link as broken unless the copy is explicit. *Alternatives:* auto-run on load (re
 abusable); server-side result storage (rejected: no backend persistence, and it is the roadmap's
 decision, not this plan's).
 
-**ADR-D — In-flight requests and transcripts live in the dashboard layout, not in pages**
+**ADR-D — In-flight requests and transcripts live in the dashboard layout, not in pages** → recorded inside [ADR-0014](../adr/0014-route-based-frontend-navigation.md)
 *Context:* Panels hold their transcript and request state locally, so switching features unmounts
 them and silently discards a running 90 s Server Action (N-04). Routing would turn the same bug
 into "navigating loses your answer".
