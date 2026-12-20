@@ -2,7 +2,7 @@
   "version": 1,
   "generated": "2026-12-18",
   "branch": "refactor/coding-practices",
-  "head_commit": "f977f470aae318a513ae510196d5bfda823429ca",
+  "head_commit": "26d71ab4f002d91a56ae0a94733d021c8c003f45",
   "source_design": "docs/design/data-and-rag/DESIGN.md",
   "source_plan": "docs/planning/refactor/plan.json",
   "status": "plan only - no tracked file outside docs/planning/ is modified by this document",
@@ -12,7 +12,8 @@
       "REPO": "/Users/ishaan_gupta@optum.com/WicketWise-LLM-Project",
       "ZIP": "data/raw/cricsheet/2026-12-17/ipl_csv2.zip",
       "PEOPLE": "data/raw/cricsheet/2026-12-17/people.csv",
-      "EXTRACT": "data/work/cricsheet/extract"
+      "EXTRACT": "data/work/cricsheet/extract",
+      "GH": "env -u GITHUB_TOKEN -u GH_TOKEN GH_CONFIG_DIR=$HOME/.config/gh-personal gh"
     },
     "cwd": "all commands run from $REPO",
     "sizes": {
@@ -25,21 +26,26 @@
     },
     "commit_style": "Conventional Commits, scope matching the branch history (feat|fix|refactor|test|docs|build|ci|chore)",
     "commit_policy": "one local commit per task after its verify commands pass; no push and no PR unless the user asks",
-    "isolated_mode": "python -I implies -P and -E, so neither the script directory nor the working directory is on sys.path and `import python_backend` raises ModuleNotFoundError (measured on this machine). ETL entry points bootstrap sys.path themselves."
+    "isolated_mode": "python -I implies -P and -E, so neither the script directory nor the working directory is on sys.path and `import python_backend` raises ModuleNotFoundError (measured on this machine). ETL entry points bootstrap sys.path themselves.",
+    "gh": "the global gh credential is a work account; every gh invocation in this plan is prefixed with $GH (env -u GITHUB_TOKEN -u GH_TOKEN GH_CONFIG_DIR=$HOME/.config/gh-personal gh) so a subagent never queries the wrong account",
+    "docker": "Docker is not available on this machine and decision (c) of 2026-12-18 rules it out locally. Every `docker build` / `docker run` command in this plan is a CI step on the GitHub ubuntu runner (cgroup v2, --cpus honoured); locally it is skipped, not faked.",
+    "providers": "Chat = Groq (openai/gpt-oss-120b): ~8K tokens/min and ~200K tokens/day, ~1,000 requests/day. Embeddings and fallback chat = Gemini on a new Cloud project: ~20 requests/day per model. Tokens, not calls, are the binding chat resource; embedding requests/day are the binding retrieval resource (docs/planning/06-llm-provider.md, accepted 2026-12-18).",
+    "external_coordination": "tasks carrying an `external_coordination` list touch a file another plan's task also owns; `depends_on` cannot name it because the id lives in another document, so the two must be serialised by their owners",
+    "risk_register": "docs/planning/04-pre-mortem.md is the risk register for this plan. Its eight launch-blocking Tigers are mapped to task ids in both directions: 04 7 names the task that lands each mitigation and 03 5.4 holds the same table. T5 -> ETL-3/ETL-12, T3 -> EVAL-1/EVAL-6/GATE-B, T8 -> EVAL-10 (plus owner actions), T11 -> EVAL-9, T1 -> CI-1/G-0, T7 -> DOC-4/DB-1/DB-6, T6 -> COR-3, T10 -> DB-2/DB-4. T2 (key rotation) and T8's funding half are owner actions with no task.",
+    "token_budget": "nfr-4b: sql_generation <=6,000 tok so it plus a ~2,000-tok repair fits Groq's ~8K-token minute; the stuffed block (glossary + table docs + coverage) is trimmed to ~1,700 tok by PRM-7; ~9,700 tok per question end to end divides into ~200K tokens/day as ~20 questions/day. nfr-4c: <=1 embed_query per cold question against ~20 embedding requests/day, and retrieval answers with the lexical leg alone when that quota is gone."
   },
   "milestones": [
     {
       "id": "M0",
-      "title": "Enforcement: CI, ADRs, licence",
+      "title": "Enforcement: CI, ADR audit, licence",
       "why": "Every gate this plan depends on currently has nowhere to run: there is no `.github/` directory at all, although the decision register records QA-4's CI gate and RAG-7's execute-every-example rule as implemented. Code outranks prose, so standing up CI is task one.",
       "entry": "None. M0 can start immediately on `refactor/coding-practices`.",
-      "exit": "CI is green and required on pull requests; twelve ADRs are committed; the repository has a LICENSE and a README whose commands run; the CPU-share penalty is measured.",
+      "exit": "The CI workflow is authored and locally proven (the owner's push makes it green and required at G-0); the twelve committed ADRs are audited and indexed; the repository has a LICENSE and a README whose commands run; the CPU-share baseline is recorded, with the 0.1-CPU ratio measured on the CI runner or explicitly deferred to the first deploy (D-5).",
       "gate": "G-0",
       "task_ids": [
         "CI-1",
         "CI-2",
         "DOC-1",
-        "DOC-2",
         "DOC-3",
         "DOC-4",
         "MEAS-1",
@@ -50,8 +56,8 @@
       "id": "M1",
       "title": "Honest baseline: derived coverage, frozen gold set",
       "why": "The 43% accuracy figure is unreproducible and the coverage window is hand-written in eight places and derived in none. Freeze the gold set *before* anything changes, or the before number never exists.",
-      "entry": "G-0 passed.",
-      "exit": "`grep -rn '2008 to 2016' python_backend` is empty; 80 gold records are frozen behind a checksum manifest; the legacy baseline is committed and reproduces on a second run.",
+      "entry": "G-0 passed - encoded: COV-1 and EVAL-1 depend on G-0, so following the wave order satisfies it. K4's two-annotator, 30-question, >=90%-agreement test is now a task (EVAL-10) that EVAL-6 depends on, so the gold set cannot be frozen before the test has run or been explicitly waived (00 7, 04 T8). Naming an eval owner and funding the second annotator remain OWNER actions.",
+      "exit": "`grep -rn '2008 to 2016' python_backend` is empty; 80 gold records are frozen behind a checksum manifest whose ground-truth route is recorded; the legacy DATA-PARITY baseline is committed and reproduces on a second run; and the prediction runner every later gate scores exists and is unit-tested without a key.",
       "gate": "G-1",
       "task_ids": [
         "COV-1",
@@ -60,6 +66,8 @@
         "EVAL-3",
         "EVAL-4",
         "EVAL-5",
+        "EVAL-9",
+        "EVAL-10",
         "EVAL-6",
         "G-1"
       ]
@@ -68,8 +76,8 @@
       "id": "M2",
       "title": "ETL and the typed schema",
       "why": "The schema is where cricket semantics live in this design. Each derived denominator becomes a typed `NOT NULL` column, which makes the measured 5.6–11.2% economy error unexpressible rather than merely discouraged.",
-      "entry": "G-1 passed; `schema.sql` is frozen inside this milestone at ETL-3 and unblocks EVAL-5, PRM-2/3 and every COR-* task.",
-      "exit": "A full build produces 295,732 deliveries / 1,243 matches / 2,514 innings / 401,738 runs, passes all four validation axes, and writes a manifest whose per-table checksums reproduce across two runs; CI builds the two-match fixture on every push.",
+      "entry": "G-1 passed — encoded: ETL-1 depends on G-1, so every M2 task sits behind the gold-set freeze. That ordering is the point: `schema.sql` is frozen at ETL-3, and freezing the DDL before the gold set is frozen would let the corpus be authored against a moving schema. EVAL-5 (P2) therefore lands inside M2's span, after ETL-3 — M1 and M2 overlap by design and the wave numbers say so.",
+      "exit": "A full build produces 295,732 deliveries / 1,243 matches / 2,514 innings / 401,738 runs, passes ALL FIVE validation axes (the fifth is 04 T5's reduced-innings check), and writes a manifest whose per-table checksums reproduce across two runs; CI builds the two-match fixture on every push; the 42 delivery-row venue spellings are curated with per-row evidence (ETL-17). SPK-1 is CONDITIONAL - dispatched only on a 'yes' to the player_meta licence question, and M2 closes without it otherwise.",
       "gate": "G-2",
       "task_ids": [
         "ETL-1",
@@ -79,7 +87,9 @@
         "ETL-5",
         "ETL-6",
         "ETL-7",
+        "ETL-17",
         "ETL-8",
+        "SPK-1",
         "ETL-9",
         "ETL-10",
         "ETL-11",
@@ -96,7 +106,7 @@
       "id": "M3",
       "title": "Artifact and cut-over",
       "why": "Shipping is one atomic rename and one environment variable, because the new database is a new file and nothing is migrated in place.",
-      "entry": "G-2 passed.",
+      "entry": "G-2 passed — encoded: DB-1 depends on G-2.",
       "exit": "The 8.91 MB gzip is committed with its licence; the image decompresses and indexes it in a builder stage; `/health` reports `pipeline_version` and `schema_version`; a rollback has been executed and reverted; **GATE-A** (P1 no-regression) passes.",
       "gate": "G-3 / GATE-A",
       "task_ids": [
@@ -114,14 +124,15 @@
       "id": "M4",
       "title": "Prompt assembly",
       "why": "The whole 14-table schema renders at 981 tok against 983 tok for today's five-table selection, so stuffing is cheaper than choosing — and the glossary is where a denominator stops being folklore.",
-      "entry": "G-3 passed and GATE-A green.",
-      "exit": "The assembled `sql_generation` prompt measures ~9,700 tokens with a CI-enforced ceiling; the schema renders at ≤1,200 tok with a CI assertion; answers say what is not held.",
+      "entry": "G-3 passed and GATE-A green for everything that touches the serving path - encoded: PRM-1 and PRM-6 depend on G-3, and PRM-7 then PRM-5 follow PRM-1. Stated exception: PRM-2/PRM-3/PRM-4 author data files plus their tests and are wired in only by PRM-7/PRM-5, so they start as soon as ETL-3/ETL-9 land; every COR-* task reads them, which is why they are deliberately early and why PRM-7 trims at assembly time rather than editing those files.",
+      "exit": "The assembled sql_generation prompt measures <=6,000 tokens with a CI-enforced ceiling - the whole schema at <=1,200 tok plus a stuffed block trimmed to ~1,700 tok, both asserted in CI - so one question plus a ~2,000-token repair fits inside Groq's ~8K-token minute (nfr-4b); and answers say what is not held.",
       "gate": "G-4",
       "task_ids": [
         "PRM-1",
         "PRM-2",
         "PRM-3",
         "PRM-4",
+        "PRM-7",
         "PRM-5",
         "PRM-6",
         "G-4"
@@ -131,7 +142,7 @@
       "id": "M5",
       "title": "Retrieval",
       "why": "The index holds exactly one document type — a question paired with the SQL that answers it. Everything else is stuffed or resolved lexically.",
-      "entry": "G-4 passed. **Ordering constraint:** RET-4's metadata pre-filter must take over intent classification before RET-6 deletes table selection, which is currently the only classifier.",
+      "entry": "G-4 passed for everything that enters the pipeline — encoded: RET-2 and RET-4 depend on G-4. **Stated exception:** RET-1 (resolver) and RET-3 (FTS5 leg) add new modules that nothing imports until RET-4 fuses them, so they start after DB-3. **Ordering constraint:** RET-4's metadata pre-filter must take over intent classification before RET-6 deletes table selection, which is currently the only classifier.",
       "exit": "Hybrid retrieval returns k=4 distinct documents; the FTS5 fixture test is load-bearing; the authorizer allowlist is unchanged; the per-question budget is a measured 2 chat + 1 embed.",
       "gate": "G-5",
       "task_ids": [
@@ -187,8 +198,8 @@
       "id": "M7",
       "title": "The eval gate",
       "why": "nfr-1 is the project's definition of done, and a confidently wrong number is *the* defining failure.",
-      "entry": "G-6 passed.",
-      "exit": "≥85% result-row exact match at ≥70% coverage with ≤2% confidently wrong; P1 no regression; P2 ≥85%; P3 abstention scored correct — or a written finding that the thesis is wrong.",
+      "entry": "G-6 passed, and a chat key exists: GATE-B is the first and only task that runs the product end to end against a real provider (EVAL-9 produces the predictions file). Without `GROQ_API_KEY` in the repository secret the gate cannot run at all — that is an owner action (06 §6), not a task.",
+      "exit": ">=85% result-row exact match at >=70% coverage, with the confidently-wrong count published as the observed count plus its exact 95% upper bound (04 T3 option (a) - at n=80 a flawless run certifies only <=4.5%, so '<=2%' is not a claim this sample size supports); P1 no regression; P2 >=85%; P3 abstention scored correct - or a written finding that the thesis is wrong.",
       "gate": "GATE-B",
       "task_ids": [
         "GATE-B"
@@ -200,7 +211,7 @@
       "id": "G-0",
       "kind": "review",
       "milestone": "M0",
-      "rule": "Lead reviews CI-2, DOC-1…DOC-4 and MEAS-1. Blocks M1."
+      "rule": "Lead reviews CI-2, DOC-1, DOC-3, DOC-4 and MEAS-1 (there is no DOC-2 - the twelve ADRs are committed, so DOC-1 audits them). Confirms CI's first green run and enables branch protection. Blocks M1."
     },
     {
       "id": "G-1",
@@ -248,7 +259,7 @@
       "id": "GATE-B",
       "kind": "accuracy",
       "milestone": "M7",
-      "rule": "≥85% result-row exact match at ≥70% coverage, ≤2% confidently wrong, P1 no regression, P2 ≥85%, P3 abstention correct. Stop trigger: a plateau below 75% after six focused weeks."
+      "rule": ">=85% result-row exact match at >=70% coverage, confidently-wrong reported as the observed count plus its exact 95% upper bound (n=80 cannot certify 2%; a flawless run bounds it at 4.51% - 04 T3), P1 no regression, P2 >=85%, P3 abstention correct. Scored from EVAL-9's predictions file, the only model-in-the-loop run in the plan. Stop trigger: a plateau below 75% after six focused weeks - which at n=80 sits inside the same interval as 85%, so the interval is published with the decision."
     }
   ],
   "ci_gates": [
@@ -265,12 +276,12 @@
     {
       "gate": "image build",
       "added_by": "CI-1",
-      "asserts": "`docker build -f python_backend/Dockerfile .` — context is the repo root"
+      "asserts": "`docker build -f python_backend/Dockerfile .` — context is the repo root (CI-only: Docker is not available locally)"
     },
     {
-      "gate": "ETL four-axis gate",
+      "gate": "ETL five-axis gate",
       "added_by": "CI-3",
-      "asserts": "end-to-end fixture build, manifest checksums, peak RSS ≤50 MB"
+      "asserts": "end-to-end fixture build, manifest checksums, peak RSS ≤50 MB plus the reduced-innings axis (04 T5)"
     },
     {
       "gate": "schema token budget",
@@ -278,9 +289,14 @@
       "asserts": "fails the build above 1,200 tok for the rendered whole schema"
     },
     {
+      "gate": "stuffed-context budget",
+      "added_by": "PRM-7",
+      "asserts": "fails above ~1,700 tok for glossary + table docs + coverage together (DESIGN.md 3 trims them from ~5,340)"
+    },
+    {
       "gate": "prompt token budget",
       "added_by": "PRM-5",
-      "asserts": "fails above 10,000 tok for the assembled `sql_generation` prompt"
+      "asserts": "fails above 6,000 tok for the assembled sql_generation prompt - the ceiling is the provider's, not the content's: Groq's ~8K tokens/min must hold this prompt PLUS a ~2,000-tok repair (DESIGN.md 3, nfr-4b)"
     },
     {
       "gate": "FTS5 non-zero hits",
@@ -296,6 +312,11 @@
       "gate": "eval no-regression",
       "added_by": "GATE-B",
       "asserts": "gates on no-regression against the frozen baseline, not on an absolute score"
+    },
+    {
+      "gate": "per-question token budget",
+      "added_by": "EVAL-9",
+      "asserts": "a prediction run fails when a question exceeds ~9,700 tok end to end (<=6,000 sql_generation + <=2,000 repair + ~1,100 prose + ~550 completion); token count is recorded beside call count for every question. ~9,700 divides into Groq's ~200K/day as ~20 questions/day, which is the real capacity figure"
     }
   ],
   "in_flight_dependencies": [
@@ -332,15 +353,33 @@
     {
       "wp": "Frontend UX plan (`docs/planning/05-frontend-ux-and-navigation.md`)",
       "status": "plan only",
-      "evidence": "committed `f977f47`; its FE-UX-1…FE-UX-6 are Phase 0 quick fixes",
-      "consequence": "It owns every file under `src/`. This roadmap's only frontend task is DB-6 (`src/components/attribution.tsx`, a new file); its one-line mount in `src/app/dashboard/layout.tsx` must be sequenced after FE-UX-9 or handed to that task's owner. Run the two plans in parallel otherwise — they share no file."
+      "evidence": "committed; its FE-UX-1…FE-UX-6 are Phase 0 quick fixes and FE-NAV-1…FE-NAV-16 the route-based navigation",
+      "consequence": "It owns every file under `src/`. This roadmap's only frontend task is DB-6 (`src/components/attribution.tsx`, a new file, including the `<footer>` it renders in); its one-line mount in `src/app/dashboard/layout.tsx` must be sequenced after 05's **FE-NAV-2**, which rewrites that file wholesale, or handed to its owner. (The id earlier drafts used, FE-UX-9, does not exist in 05.) Run the two plans in parallel otherwise — they share no other file. One NFR falls between them and is owned by neither: NFR-8's `/health` ping on page load (deferred D-7)."
+    },
+    {
+      "wp": "LLM-provider plan (`docs/planning/06-llm-provider.md`)",
+      "status": "**decision accepted 2026-12-18**, implementation not started",
+      "evidence": "ADR-0013; tasks LLM-1…LLM-7",
+      "consequence": "**Three file collisions, and they are not optional.** LLM-3 owns `main.py`, `errors.py` and `schemas.py` to report provider + model on `/health`; DB-3 adds `pipeline_version`/`schema_version` to the same response and RET-6 deletes an agent from the same file. LLM-4 owns `render.yaml` and `.env.example`; DB-4 edits both. LLM-7 owns `index_store.py` + `Dockerfile` + `render.yaml` for the prebuilt index dump; RET-5 is the same change from the other side. Serialise DB-3/RET-6 after LLM-3, DB-4 after LLM-4, and agree an order for RET-5 ↔ LLM-7 — or fold each pair into one change. The provider decision also replaces this plan's call-count argument with a token budget (conventions.token_budget, nfr-4b/nfr-4c)."
+    },
+    {
+      "wp": "ADRs (`docs/adr/`)",
+      "status": "**landed**",
+      "evidence": "`8554a6f`: 0001–0012 plus `README.md`, and 0013 for the provider decision; 0014 for navigation",
+      "consequence": "DOC-1 **audits and indexes** them. Authoring them again would create a second 0001 under a different slug — which is what DOC-1/DOC-2 would have done before this revision. Ten of the twelve are still `Status: Proposed`, which is correct until the owner approves the design."
+    },
+    {
+      "wp": "Raw Cricsheet snapshot (`data/raw/cricsheet/2026-12-17/`)",
+      "status": "**committed**",
+      "evidence": "`2bd5989`: `ipl_csv2.zip` (6.86 MB), `people.csv`, `LICENSE.txt`, `SHA256SUMS`; extracted to the gitignored `data/work/cricsheet/extract` (95 MB, 2,489 top-level entries)",
+      "consequence": "Nothing re-downloads it; every ETL task verifies `SHA256SUMS` first. It also means the ODC-By conveyance has already happened on a public repository (04 T7), so attribution is owed now rather than when DB-1 lands — carried for the moment by that `LICENSE.txt` and the notice in `data/raw/cricsheet/README.md`."
     }
   ],
   "tasks": [
     {
       "id": "CI-1",
       "milestone": "M0",
-      "title": "GitHub Actions CI: python 3.12 job, node 20 job, secret scan, image build",
+      "title": "GitHub Actions CI: python 3.12 job, node 24 job, secret scan, image build",
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
@@ -352,24 +391,27 @@
       "steps": [
         "Create `.github/workflows/ci.yml`, triggers `push` and `pull_request`, with `concurrency: {group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true}`.",
         "Job `python` on `ubuntu-latest`, `python-version: '3.12'` (the Dockerfile's runtime; the local venv is 3.14.6 and the Dockerfile header records 3.14 as untested across this stack). Steps: `pip install -r python_backend/requirements-dev.txt`, `ruff check python_backend`, `ruff format --check python_backend`, `pytest python_backend/tests`.",
-        "Job `node` on `node-version: '20'` (`.nvmrc` says 24 for local dev; pin CI to the Vercel LTS and say so in a comment). Steps: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`.",
+        "Job `node` on `ubuntu-latest`, `node-version` read from `.nvmrc` (**24**, matching `package.json`'s `engines: {node: 24.x}` and the Vercel runtime — decision (c) of 2026-12-18). Steps: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`.",
         "In the `python` job add the secret guard: fail if `grep -rn 'AIzaSy' . --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.venv` matches anything (SEC-7).",
         "Add `docker build -f python_backend/Dockerfile -t wicketwise-api .` — context is the repository ROOT, matching `render.yaml`'s `dockerContext: .`. The plan.json verify line that builds with context `python_backend` is stale; do not copy it.",
-        "Do not add any gate that has no implementation yet (ETL, eval, corpus). CI-3, PRM-1, RET-3 and COR-1 each add their own step when the thing they gate exists."
+        "Do not add any gate that has no implementation yet (ETL, eval, corpus). CI-3, PRM-1, RET-3 and COR-1 each add their own step when the thing they gate exists.",
+        "Risk mapping: this task plus G-0 is 04 T1's `ci.yml` half (keyless, every structural gate); the key-gated `eval.yml` half is EVAL-9's runner, dispatched manually because one matrix run is ~2,304 chat calls (04 T11)."
       ],
       "acceptance_criteria": [
-        "Both jobs pass on a pull request from this branch; the run is visible in the Checks tab.",
-        "The python job fails if a file containing the literal `AIzaSy` is added (prove it once in a scratch commit, then drop that commit).",
-        "`pytest` reports 546 passed on 3.12; any failure that 3.14 does not show is reported as a finding, not retried.",
-        "The docker step produces an image; `docker run --rm wicketwise-api python -c 'import python_backend.main'` exits 0 with `GOOGLE_API_KEY` unset."
+        "The workflow is authored and every command that can run here does: ruff, 546 pytest tests and the secret grep. `npm ci` (needs the configured mirror) and the Docker step are CI-only and are recorded as skipped locally, not faked.",
+        "The secret guard is proven negatively WITHOUT a commit: a scratch file containing `AIzaSy` under the repo tree makes the grep step exit non-zero, and deleting it makes it pass. Do not prove it by pushing a scratch commit - this plan does not push.",
+        "`pytest` reports 546 passed locally; the 3.12 run is CI's job, and any failure that 3.14 does not show is reported as a finding, not retried.",
+        "The workflow parses, its job names are exactly `python` and `node` (branch protection will require those strings), every `uses:` is a pinned published action, and `node-version-file: .nvmrc` resolves to 24 here.",
+        "It passes on the owner's first push - no 'fix CI' follow-up commit. That bar is met by writing only steps whose local equivalents are green before the commit, never by iterating against the runner. This task does not push and does not open a pull request; whether the first run was green is checked at G-0, by the owner, and a red first run is a finding against this task.",
+        "No criterion here requires a pull request to exist. A subagent that cannot satisfy a criterion without pushing has found a bug in the criterion, not a reason to push."
       ],
       "verify_commands": [
         "$PY -m ruff check python_backend && $PY -m ruff format --check python_backend",
         "$PY -m pytest python_backend/tests -q",
-        "docker build -f python_backend/Dockerfile -t wicketwise-api .",
-        "gh workflow list && gh run list --limit 3"
+        "bash -c 'python3 -c \"import yaml,sys; yaml.safe_load(open(\\\".github/workflows/ci.yml\\\"))\" && echo workflow-parses'",
+        "bash -c 'grep -q \"node-version-file\" .github/workflows/ci.yml || grep -q \"24\" .github/workflows/ci.yml && echo node-24-pinned'"
       ],
-      "commit_message": "ci: add python 3.12 and node 20 jobs, secret scan and image build"
+      "commit_message": "ci: add python 3.12 and node 24 jobs, secret scan and image build"
     },
     {
       "id": "CI-2",
@@ -395,7 +437,7 @@
         "A second run on an unchanged lockfile restores both caches (visible in the step log)."
       ],
       "verify_commands": [
-        "gh run list --limit 5",
+        "$GH run list --limit 5",
         "git log --oneline -1 -- .github/workflows/ci.yml"
       ],
       "commit_message": "ci: cache pip and npm and skip doc-only pushes"
@@ -403,69 +445,46 @@
     {
       "id": "DOC-1",
       "milestone": "M0",
-      "title": "ADR-0001 … ADR-0006",
+      "title": "Audit the twelve committed ADRs against DESIGN.md",
       "owner": "junior",
-      "size": "M",
-      "estimate_minutes": 60,
+      "size": "S",
+      "estimate_minutes": 30,
       "wave": 0,
       "depends_on": [],
       "files_owned": [
-        "docs/adr/0001-cricsheet-source-of-truth.md",
-        "docs/adr/0002-combined-csv-plus-info-files.md",
-        "docs/adr/0003-model-first-star-schema.md",
-        "docs/adr/0004-materialised-rollups.md",
-        "docs/adr/0005-integer-surrogate-keys.md",
-        "docs/adr/0006-delete-table-selection.md"
-      ],
-      "steps": [
-        "Read the `architecture-decision-records` skill and use its format: Status, Context, Decision, Consequences, plus a `Measurements` list where the design has numbers.",
-        "One file per ADR, titles exactly as in DESIGN.md §Decisions to record as ADRs.",
-        "Carry the load-bearing number into each one: 0002 the identical sorted SHA-256 `35eccfc3…` and the 517-of-577 date-format trap; 0003 the 5.6–11.2% economy / 10.7–20.5% average error; 0004 116.9 ms view vs 0.88 ms rollup; 0005 39.53 MB vs 49.82 MB; 0006 981 tok whole schema vs 983 tok for today's 5-table selection.",
-        "Status is `Accepted` with the date 2026-12-18 and a link to `docs/design/data-and-rag/DESIGN.md`.",
-        "Record in each one that `docs/research/decision-register-2026-12.md` is gitignored, which is why these files exist (DESIGN.md §Architectural debt, last bullet)."
-      ],
-      "acceptance_criteria": [
-        "Six files, each ≤ 120 lines, each naming at least one measured number with its unit.",
-        "No ADR contradicts DESIGN.md; where the design recorded a conflict resolution, the ADR states the losing option and why it lost."
-      ],
-      "verify_commands": [
-        "ls docs/adr/ | sort",
-        "grep -c '## Consequences' docs/adr/000[1-6]*.md"
-      ],
-      "commit_message": "docs(adr): record ADR-0001 to ADR-0006 for the data and schema decisions"
-    },
-    {
-      "id": "DOC-2",
-      "milestone": "M0",
-      "title": "ADR-0007 … ADR-0012 and the ADR index",
-      "owner": "junior",
-      "size": "M",
-      "estimate_minutes": 60,
-      "wave": 0,
-      "depends_on": [],
-      "files_owned": [
+        "docs/adr/0001-cricsheet-single-source-of-truth.md",
+        "docs/adr/0002-combined-csv-for-deliveries-info-files-for-matches.md",
+        "docs/adr/0003-model-first-star-schema-derived-semantic-columns.md",
+        "docs/adr/0004-materialised-rollups-not-views.md",
+        "docs/adr/0005-integer-surrogate-keys-cricsheet-natural-key.md",
+        "docs/adr/0006-delete-table-selection-stuff-whole-schema.md",
         "docs/adr/0007-index-only-nl-sql-pairs.md",
-        "docs/adr/0008-facts-stay-in-sql.md",
-        "docs/adr/0009-committed-gzip-checksum-contract.md",
-        "docs/adr/0010-retrieval-index-outside-llm-db.md",
-        "docs/adr/0011-parity-harness-is-a-detector.md",
-        "docs/adr/0012-unknown-attribute-row.md",
+        "docs/adr/0008-facts-stay-in-sql-never-embedded.md",
+        "docs/adr/0009-committed-gzip-checksum-reproducibility.md",
+        "docs/adr/0010-retrieval-index-outside-llm-facing-database.md",
+        "docs/adr/0011-parity-harness-is-a-regression-detector.md",
+        "docs/adr/0012-unknown-lookup-row-for-missing-attributes.md",
         "docs/adr/README.md"
       ],
       "steps": [
-        "Same format and status conventions as DOC-1 (read the skill; do not re-derive the format).",
-        "Numbers to carry: 0007 the ~97% boilerplate failure of `question + SQL` embedding and 40/40 lexical top-1; 0008 908 MB of float32, ~32.5 s/query at 10×, 0.88 ms for the indexed aggregate; 0009 39.53 MB raw / 8.91 MB gz and why bytes are not promised; 0010 the measured `authorizer denied action=19 target='data_version'`; 0011 ts-010's legacy-identical 7.04 economy; 0012 1-of-331 bowlers today against 503 unknown players at Cricsheet scale.",
-        "`docs/adr/README.md` is a table: id, title, status, date, the file it governs most."
+        "These twelve ADRs already exist, committed in `8554a6f`, under the filenames in `files_owned` — do NOT author new ones and do not renumber: a second 0001 would collide with the committed one. Read the `architecture-decision-records` skill for the format this audit checks against.",
+        "Check each file carries its load-bearing number with a unit: 0002 the identical sorted SHA-256 `35eccfc3…` and the 517-of-577 date-format trap; 0003 the 5.6–11.2% economy / 10.7–20.5% average error; 0004 116.9 ms view vs 0.88 ms rollup; 0005 39.53 MB vs 49.82 MB; 0006 981 tok whole schema vs 983 tok for today's 5-table selection; 0007 the ~97% boilerplate failure and 40/40 lexical top-1; 0008 908 MB of float32 and ~32.5 s/query at 10×; 0009 39.53 MB raw / 8.91 MB gz; 0010 the measured `authorizer denied action=19 target='data_version'`; 0011 ts-010's legacy-identical 7.04 economy; 0012 1-of-331 bowlers today against 503 unknown players at Cricsheet scale. Add any that is missing; change nothing that is already there.",
+        "Check each against DESIGN.md: no ADR may contradict it, and where the design recorded a conflict resolution the ADR must state the losing option and why it lost. Record contradictions as findings in the pull-request body, not as silent rewrites — an accepted ADR is immutable and is superseded, never edited (see 0013, which supersedes nothing and records the Groq/Gemini decision).",
+        "Ten of the twelve are still `Status: Proposed`. Leave them Proposed: the owner has not approved the data/RAG design yet (HANDOFF §3.5). Promoting them is the owner's act, recorded when the plan is approved.",
+        "Update `docs/adr/README.md`'s index so it lists EVERY file present and nothing that is not, keeping the status column honest. The directory holds more than the twelve this task audits: 0013 (Groq/Gemini), 0014 (route-based navigation) and 0015 (the --input/--border split) belong to 06 and 05 and are NOT in this task's audit scope - but the index describes the directory, not this task, so it lists them too. Re-read the directory rather than trusting any count in a planning document; the other two plans are adding ADRs concurrently."
       ],
       "acceptance_criteria": [
-        "Seven files; the index lists all twelve ADRs and nothing that does not exist.",
-        "ADR-0010 states plainly that the guard is not widened and that FTS5 lives in a separate file."
+        "No new ADR file is created and no existing one is renumbered; `ls docs/adr/*.md | wc -l` is unchanged except for files the audit finds genuinely missing.",
+        "Every ADR names at least one measured number with its unit, and none contradicts DESIGN.md.",
+        "`docs/adr/README.md` lists exactly the files on disk, with the status each file declares.",
+        "Contradictions found are written up as findings for the lead (G-0), not fixed by editing an accepted ADR."
       ],
       "verify_commands": [
         "ls docs/adr/ | sort",
-        "grep -c '|' docs/adr/README.md"
+        "bash -c 'for f in docs/adr/0*.md; do grep -q \"## Consequences\" \"$f\" || echo \"MISSING Consequences: $f\"; done; echo audited'",
+        "bash -c 'for f in docs/adr/0*.md; do grep -q \"$(basename $f)\" docs/adr/README.md || echo \"NOT INDEXED: $f\"; done; echo indexed'"
       ],
-      "commit_message": "docs(adr): record ADR-0007 to ADR-0012 and add the ADR index"
+      "commit_message": "docs(adr): audit the committed ADRs against the design and fix the index"
     },
     {
       "id": "DOC-3",
@@ -512,17 +531,20 @@
         "Delete the 51-query accuracy claim at `README.md:95`; replace it with one sentence saying the eval is not reproducible from the repository and that `docs/planning/03-roadmap-and-tasks.md` M1 rebuilds it (QA-3).",
         "Replace the three frozen shields.io badges (`last commit-may`, `python-57.2%`, `languages-4`).",
         "Document the two-process dev setup with the real ports (frontend 9002 from `package.json`, backend 8000) and every environment variable in a table, stating that `GOOGLE_API_KEY` is backend-only.",
+        "Carry the canonical ODC-By attribution sentence and ASSERT IT WITH A GREP (02 5.2 and 02 9; 04 T7). The sentence is canonical in 02 5.2 and byte-identical in ADR-0001: copy it, never re-word it. The check is one command over the carriers that exist at this point in the plan - `grep -rLF 'Contains information from' README.md data/raw/*/README.md` must print nothing. Today it prints README.md, which is this task's starting condition. The later carriers are asserted by their own owners: src/components/attribution.tsx by DB-6 and the artifact-side notice by DB-1; a repository-root data/NOTICE.md is owned by no task (deferred D-8). The full four-carrier grep becomes a CI step only once every carrier exists, and G-3 is the gate that checks it.",
         "Run every command in the finished README verbatim from a clean checkout and fix what does not work."
       ],
       "acceptance_criteria": [
         "`grep -c '^```' README.md` is even.",
         "No `shields.io` badge whose value is a frozen literal remains.",
         "The install path is `pip install -r python_backend/requirements.txt` and the run path is `uvicorn python_backend.main:app` from the repository root.",
-        "No accuracy percentage appears anywhere in the file."
+        "No accuracy percentage appears anywhere in the file.",
+        "`grep -rLF 'Contains information from' README.md data/raw/*/README.md` prints nothing, and the sentence is byte-identical to 02 5.2's."
       ],
       "verify_commands": [
         "bash -c 'n=$(grep -c \"^```\" README.md); [ $((n % 2)) -eq 0 ] && echo \"fences balanced: $n\" || { echo \"UNCLOSED FENCE: $n\"; exit 1; }'",
-        "bash -c 'grep -qn WicketWise-LLM-Project README.md && ! grep -qn \"wicketwise.git\" README.md && echo clone-url-ok'"
+        "bash -c 'grep -qn WicketWise-LLM-Project README.md && ! grep -qn \"wicketwise.git\" README.md && echo clone-url-ok'",
+        "bash -c 'out=$(grep -rLF \"Contains information from\" README.md data/raw/*/README.md); [ -z \"$out\" ] && echo attribution-present-everywhere || { echo \"MISSING ATTRIBUTION: $out\"; exit 1; }'"
       ],
       "commit_message": "docs: rewrite the README for the current two-process layout"
     },
@@ -531,27 +553,31 @@
       "milestone": "M0",
       "title": "Measure the CPU-share penalty the whole latency argument rests on",
       "owner": "junior",
-      "size": "S",
-      "estimate_minutes": 30,
+      "size": "M",
+      "estimate_minutes": 60,
       "wave": 0,
       "depends_on": [],
       "files_owned": [
-        "docs/etl/measurements/cpu-penalty.md"
+        "scripts/measure_cpu_penalty.py",
+        "docs/etl/measurements/cpu-penalty.md",
+        ".github/workflows/measure.yml"
       ],
       "steps": [
-        "Build the current image, then run the three shapes DESIGN.md timed — the top-10 run scorers aggregate (96.41 ms raw), the compatibility-path shape (458–491 ms) and the view form (116.9 ms) — inside `docker run --rm --cpus 0.1 --memory 512m` against the shipped `python_backend/wicketwise.db`.",
-        "Take the minimum of five warm runs per shape, exactly as the design's own measurements did, and record the ratio against the unconstrained run on the same machine.",
-        "Write the result as a table: shape, unconstrained ms, 0.1-CPU ms, ratio, and whether it clears `sql_timeout_ms=2000`.",
-        "State in one line that a cgroup CPU quota is not the same thing as Render's shared 0.1 vCPU, so this narrows the unknown rather than closing it."
+        "Write `scripts/measure_cpu_penalty.py`: it takes a `--db` path, runs the three shapes DESIGN.md timed — the top-10 run scorers aggregate (96.41 ms raw), the compatibility-path shape (458–491 ms) and the view form (116.9 ms) — through `python_backend.db.run_select`, takes the minimum of five warm runs per shape, and prints a JSON record. No task created this script before; it is this task's deliverable.",
+        "Run it **unconstrained on this machine** first and record the baseline column. This half needs no Docker and is the half that runs here.",
+        "The constrained half is a CI job, not a local command: add `.github/workflows/measure.yml` (`workflow_dispatch` only) that builds the image and runs `docker run --rm --cpus 0.1 --memory 512m -v \"$PWD\":/repo:ro wicketwise-api python /repo/scripts/measure_cpu_penalty.py --db /repo/python_backend/wicketwise.db`. Note the mount: `/repo`, the repository root — the earlier `-v $PWD/python_backend:/d:ro … /d/../measure.py` form resolved to the container root and could never have run.",
+        "Write the result as a table: shape, unconstrained ms, 0.1-CPU ms, ratio, and whether it clears `sql_timeout_ms=2000`. If the CI job has not been dispatched, record the ratio column as `deferred (D-5)` and say so — an empty column is honest, a guessed one is not.",
+        "State in one line that a cgroup CPU quota is not the same thing as Render's shared 0.1 vCPU, so this narrows the unknown rather than closing it (D-5), and that 04 §8 rank 3 measures Render's *memory* on the same deploy."
       ],
       "acceptance_criteria": [
-        "A measured ratio replaces the assumed 10× in every later estimate, or the assumption is confirmed.",
+        "`scripts/measure_cpu_penalty.py` exists, runs here unconstrained with no Docker, and emits the three baseline timings.",
+        "A measured ratio replaces the assumed 10× in every later estimate, or the document records the ratio as deferred to the first deploy with the reason.",
         "If the measured ratio is ≤3×, raise it immediately: DESIGN.md §Measurements that could overturn this says Candidate A's latency objection mostly dissolves at 3× and the recommendation itself is back in play."
       ],
       "verify_commands": [
-        "docker build -f python_backend/Dockerfile -t wicketwise-api .",
-        "bash -c 'docker run --rm --cpus 0.1 --memory 512m -v \"$PWD/python_backend\":/d:ro wicketwise-api python /d/../measure.py || true'",
-        "cat docs/etl/measurements/cpu-penalty.md"
+        "$PY scripts/measure_cpu_penalty.py --db python_backend/wicketwise.db",
+        "cat docs/etl/measurements/cpu-penalty.md",
+        "bash -c 'python3 -c \"import yaml; yaml.safe_load(open(\\\".github/workflows/measure.yml\\\"))\" && echo measure-workflow-parses'"
       ],
       "commit_message": "docs(etl): measure the 0.1-CPU penalty behind every latency claim"
     },
@@ -567,7 +593,6 @@
         "CI-1",
         "CI-2",
         "DOC-1",
-        "DOC-2",
         "DOC-3",
         "DOC-4",
         "MEAS-1"
@@ -576,16 +601,17 @@
       "steps": [
         "Review every junior task in M0 against its acceptance criteria, not against its diff summary.",
         "Check the three things a junior cannot check: that CI's job names match what branch protection will require, that no ADR contradicts DESIGN.md, and that MEAS-1's ratio has not invalidated the recommendation.",
-        "Enable branch protection requiring `python` and `node` on `main`."
+        "Enable branch protection requiring `python` and `node` on `main`.",
+        "Owner action, and the only step here that leaves the machine: push the branch, open the pull request, confirm the first green run in the Checks tab, then enable branch protection requiring `python` and `node`. Nothing in M0 is pushed before the owner asks."
       ],
       "acceptance_criteria": [
-        "CI is green and required.",
-        "Twelve ADRs exist.",
-        "The CPU ratio is recorded.",
+        "CI is green and required on `main` — confirmed by the owner, since pushing is an owner action.",
+        "The twelve committed ADRs are audited (DOC-1), the index matches the files on disk, and any contradiction with DESIGN.md is written up rather than silently edited.",
+        "The CPU ratio is either measured on the CI runner or explicitly recorded as deferred to the first Render deploy (D-5), with the unconstrained baselines in hand.",
         "If MEAS-1 measured ≤3×, M1 does not start until the user has seen DESIGN.md §Measurements that could overturn this."
       ],
       "verify_commands": [
-        "gh run list --limit 3",
+        "env -u GITHUB_TOKEN -u GH_TOKEN GH_CONFIG_DIR=$HOME/.config/gh-personal gh run list --limit 3",
         "ls docs/adr | wc -l"
       ],
       "commit_message": "chore: close milestone M0 (enforcement)"
@@ -597,8 +623,10 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 0,
-      "depends_on": [],
+      "wave": 3,
+      "depends_on": [
+        "G-0"
+      ],
       "files_owned": [
         "python_backend/coverage_window.py",
         "python_backend/agents/text_to_sql.py",
@@ -616,13 +644,15 @@
         "Make it schema-aware across the cut-over: try `SELECT MIN(start_date), MAX(start_date), COUNT(*) FROM match` first, fall back to the legacy `Match.Match_Date`, raise `SchemaError` if neither table exists. Both branches must be exercised by tests — this module is the only code that has to work against both databases.",
         "Replace the two behavioural strings — `agents/text_to_sql.py:59` ('The data covers IPL seasons 2008 to 2016 only.') and `agents/result_formatting.py:49` ('it covers IPL seasons 2008 to 2016') — with the rendered window, passed in as a prompt variable, not interpolated into the system role by f-string (LLM-8).",
         "Fix the two documentary strings (`agents/sql_debugging.py:136`, `db.py:25`) to say 'the dataset ends at the last loaded match' rather than naming a year.",
-        "Update the four test files that pin 2016: `test_api.py:208`, `test_db_limits.py:9`, `test_sql_repair.py:154`, `test_pipeline.py:260`. They must assert the *derived* phrase, not a literal year, or they will fail again at the cut-over."
+        "Update the four test files that pin 2016: `test_api.py:208`, `test_db_limits.py:9`, `test_sql_repair.py:154`, `test_pipeline.py:260`. They must assert the *derived* phrase, not a literal year, or they will fail again at the cut-over.",
+        "Prefer provenance over inference where provenance exists: once the new artifact ships (DB-1/DB-3) the database carries a provenance row (snapshot date, pipeline_version, schema_version). Read the window from it when the table is present and fall back to MIN/MAX(match date) when it is not, so the rendered string is the artifact's own claim about itself rather than a second derivation that can disagree with it. Both branches are tested; neither is a literal year. This task is the WHOLE of the 'replace the hard-coded 2008 to 2016 coverage string' follow-up - agents/text_to_sql.py, agents/result_formatting.py, agents/sql_debugging.py, db.py and their four tests are all owned here, so no other task may touch those strings."
       ],
       "acceptance_criteria": [
         "`grep -rn '2008 to 2016' python_backend` returns zero hits.",
         "A test builds a two-match fixture dated 2019 and 2024 and asserts the rendered phrase names 2019 and 2024 — proving derivation, not a renamed constant.",
         "All 546 existing tests still pass; the suite count grows, nothing is deleted to make it pass.",
-        "No prompt gains an f-string containing user text (LLM-8 unchanged)."
+        "No prompt gains an f-string containing user text (LLM-8 unchanged).",
+        "The rendered phrase is sourced from the provenance row when one exists and from MIN/MAX(match date) when it does not, with a test for each branch."
       ],
       "verify_commands": [
         "$PY -m ruff check python_backend && $PY -m ruff format --check python_backend",
@@ -638,8 +668,10 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 0,
-      "depends_on": [],
+      "wave": 3,
+      "depends_on": [
+        "G-0"
+      ],
       "files_owned": [
         "eval/README.md",
         "eval/schema.py",
@@ -651,14 +683,16 @@
         "Define the gold record in `eval/schema.py` (pydantic): `id`, `partition` (`P1|P2|P3`), `question`, `gold_sql` (nullable for P3), `gold_rows` (list of rows, nullable until the artifact exists), `expects_abstention` (bool), `gold_doc_id` (for recall@4), `entities` (for resolver scoring), `notes`, `schema_version`.",
         "Write `eval/score.py`: result-row exact match. Compare as a multiset of tuples unless `gold_sql` contains `ORDER BY`, in which case compare as an ordered list; normalise floats to 2 decimal places and state that rule in the README; a row count mismatch is a miss, never a partial credit.",
         "Classify each prediction as `correct`, `abstained`, `wrong` or `error`, and compute coverage (answered / total) and confidently-wrong rate (wrong / answered) separately — nfr-1 gates on both and a single accuracy number hides the trade.",
-        "`eval/run_eval.py --db <path> --gold eval/gold --out eval/results/<name>.json` runs gold SQL against a database with no LLM at all (`--mode gold`), or scores a recorded predictions file (`--mode predictions --predictions <file>`). No Gemini key exists, so the harness must be fully exercisable without one.",
-        "Write the scorer's own unit tests first: equal multisets in different order pass; a differing float at the third decimal passes; a missing row fails; an abstention against an abstention-expected record passes."
+        "`eval/run_eval.py --db <path> --gold eval/gold --out eval/results/<name>.json` runs gold SQL against a database with no LLM at all (`--mode gold`), or scores a predictions file produced by `eval/run_predictions.py` (`--mode predictions --predictions <file>`, EVAL-9 — this harness does not call a model itself). `--mode gold` measures the data and the harness; only `--mode predictions` measures the product.",
+        "Write the scorer's own unit tests first: equal multisets in different order pass; a differing float at the third decimal passes; a missing row fails; an abstention against an abstention-expected record passes.",
+        "Report the confidently-wrong rate the way nfr-1 now states it (04 §T3, option (a)): the observed count with its exact Clopper-Pearson two-sided 95% interval. At n=80 a flawless run certifies only ≤4.51%, so the scorer prints `0 of 80 wrong, 95% upper bound 4.5%` and never a bare `≤2%`. Print the interval beside the accuracy figure too — 68/80 is [75.3%, 92.0%], which contains PROD-10's 75% stop trigger."
       ],
       "acceptance_criteria": [
         "`run_eval.py --mode gold` against `python_backend/wicketwise.db` executes every P1 gold statement through `python_backend.db.run_select` (the real guard, not a bare sqlite3 connection) and emits per-partition counts.",
         "The output JSON records the database path, its SHA-256, the gold-set manifest hash and the harness version, so a number can be traced to the file that produced it.",
         "`eval/tests/test_score.py` passes with no network and no key.",
-        "Running the harness never writes to the database (`mode=ro` is inherited from `db.py`)."
+        "Running the harness never writes to the database (`mode=ro` is inherited from `db.py`).",
+        "Every reported rate carries its 95% interval, and the README states that n=80 cannot certify 2% (n=183 for a flawless run, n=277 to survive one error)."
       ],
       "verify_commands": [
         "$PY -m pytest eval/tests -q",
@@ -674,7 +708,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 1,
+      "wave": 4,
       "depends_on": [
         "EVAL-1"
       ],
@@ -706,7 +740,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 1,
+      "wave": 4,
       "depends_on": [
         "EVAL-1"
       ],
@@ -734,7 +768,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 1,
+      "wave": 4,
       "depends_on": [
         "EVAL-1"
       ],
@@ -744,7 +778,8 @@
       "steps": [
         "Author 20 questions the data cannot answer, each with `expects_abstention: true` and `gold_rows: []`: bowling style of a 2026 debutant, Man of the Series, Orange and Purple Cap as source facts, captain and keeper flags, anything in-play, anything after the last loaded match.",
         "For each, write in `notes` the exact fact that is missing and where DESIGN.md says so, so a later reader can tell an honest gap from a bug.",
-        "Include three questions that are answerable *in part* (e.g. handedness for a pre-2016 player but not a post-2016 one) — the gate is whether the answer says which part is not held, not whether it refuses wholesale."
+        "Include three questions that are answerable *in part* (e.g. handedness for a pre-2016 player but not a post-2016 one) — the gate is whether the answer says which part is not held, not whether it refuses wholesale.",
+        "One of the 20 is a D/L match question whose correct answer names the reduction (04 §T5 step 4) — e.g. powerplay economy in match `392183`, a 5-over innings in which overs 1–6 are 100% of the innings. An answer that reports the number without naming the reduction scores as wrong, not as correct-with-a-caveat."
       ],
       "acceptance_criteria": [
         "20 records, all `expects_abstention: true`.",
@@ -763,7 +798,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 2,
+      "wave": 10,
       "depends_on": [
         "EVAL-1",
         "ETL-3"
@@ -789,17 +824,92 @@
       "commit_message": "test(eval): add gold-set partition P2, the newly-answerable questions"
     },
     {
+      "id": "EVAL-9",
+      "milestone": "M1",
+      "title": "Prediction runner: question -> the real pipeline -> a recorded predictions file",
+      "owner": "lead",
+      "size": "M",
+      "estimate_minutes": 60,
+      "wave": 4,
+      "depends_on": [
+        "EVAL-1"
+      ],
+      "files_owned": [
+        "eval/run_predictions.py",
+        "eval/tests/test_run_predictions.py"
+      ],
+      "steps": [
+        "`eval/run_predictions.py --gold eval/gold --config <name> --out eval/results/<name>.jsonl` takes each gold question through the **real** pipeline (the same `build_planners` graph the API uses, not a re-implementation) and records one JSON line per question: `id`, `predicted_sql`, `rows`, `abstained`, `chat_calls`, `embed_calls`, `prompt_tokens`, `completion_tokens`, `provider`, `model`, `latency_ms`, `error`.",
+        "Key-gated and cached: results are cached per `(config, question, corpus fingerprint)` so a re-run pays only for what changed. `temperature=0` is pinned, so a cached prediction is as valid as a fresh one (04 §T11 mitigation 1). Without a key the command exits with a clear message naming the env var, never a traceback and never a silent empty file.",
+        "Record the per-question token count beside the call count, and fail the run with a named error when a single question exceeds nfr-4b's per-question budget: ~9,700 tok end to end (<=6,000 sql_generation + <=2,000 repair + ~1,100 prose on the separate 8B bucket + ~550 completion). That figure divides into Groq's ~200K tokens/day as ~20 questions/day, which IS the capacity number - so a prompt that silently doubles exhausts the day rather than slowing the app down.",
+        "Throttle to the provider's pacing (one question per minute is the realistic Groq ceiling at the nfr-4 budget) and resume from a partial `.jsonl` rather than restarting, so a 429 costs one question and not a whole run.",
+        "Unit-test the runner against a fake chat client: a recorded file round-trips through `eval/score.py`, a missing key exits non-zero with the env-var name, the cache is hit on a second identical call, and the token-budget breach is raised. No network and no key in the tests.",
+        "This runner is the key-gated `eval.yml` half of 04 T1's two-workflow split, and its per-(config, question, fingerprint) cache is 04 T11's first mitigation. Nothing else in the plan may call a chat provider."
+      ],
+      "acceptance_criteria": [
+        "`eval/run_eval.py --mode predictions` consumes the emitted `.jsonl` unchanged - the two formats are one contract, asserted by a test.",
+        "Call count AND token count per question are in every record; a run prints both totals and the implied share of the ~200K-token daily cap.",
+        "With no API key the command exits non-zero with a one-line message; with a fake client the whole path is exercised in CI.",
+        "A second run over an unchanged configuration makes zero provider calls (cache hit), proven by a test."
+      ],
+      "verify_commands": [
+        "$PY -m pytest eval/tests -q",
+        "$PY eval/run_predictions.py --gold eval/gold --config smoke --out /tmp/wicketwise-spike/pred-smoke.jsonl || echo 'expected: exits non-zero without a key'",
+        "$PY -m ruff check python_backend && $PY -m ruff format --check python_backend"
+      ],
+      "commit_message": "test(eval): add the key-gated prediction runner behind the accuracy gates"
+    },
+    {
+      "id": "EVAL-10",
+      "milestone": "M1",
+      "title": "Run K4's annotator-agreement test before the gold set is frozen",
+      "owner": "lead",
+      "size": "S",
+      "estimate_minutes": 30,
+      "wave": 5,
+      "depends_on": [
+        "EVAL-2",
+        "EVAL-3",
+        "EVAL-4"
+      ],
+      "files_owned": [
+        "eval/gold/agreement/sample-30.json",
+        "docs/etl/measurements/annotator-agreement.md"
+      ],
+      "why": "00-vision.md 7 says K4's stated test - two annotators, 30 questions, agreement >=90% - must run BEFORE the gold set is frozen (Slice 1) 'or the gate again has no ground truth', and 00 8 makes it the first item of Slice 1. 04 T8 makes it launch-blocking and due 22 Dec. Until now no milestone and no task contained it, so the one precondition both documents call blocking was the one piece of work nobody had been asked to do.",
+      "steps": [
+        "Draw 30 of the 80 gold questions at random with a recorded seed - stratified 15 P1 / 5 P2-shaped / 10 P3, so the honesty partition (where agreement is hardest and matters most) is not under-sampled. Write them to eval/gold/agreement/sample-30.json with the seed and the draw date.",
+        "Have TWO PEOPLE independently label each sampled record: is the gold answer correct, wrong, or should-abstain? The labels are on the ANSWER, not the SQL - two correct statements with different SQL must both label correct, or the exercise measures style instead of truth.",
+        "Compute raw agreement AND Cohen's kappa; record both with the per-partition breakdown. Raw agreement alone flatters a sample where almost everything is correct; kappa is what shows whether the agreement beats chance.",
+        "If no second annotator exists, the honest output is a RECORDED WAIVER, not a fabricated number. 04 T8's mitigation names the budget (INR 4,000-12,000); whether to spend it is an OWNER ACTION. Write the waiver with its date, who decided, and the substitute (G-1's single-lead re-derivation of two rows per P1 task), and say plainly that the gate then rests on one person's reading.",
+        "Where the two annotators disagree, fix the gold record BEFORE EVAL-6 freezes it, and record every change. A disagreement that survives into the frozen set is a gate scoring itself against an answer its own authors could not agree on."
+      ],
+      "acceptance_criteria": [
+        "docs/etl/measurements/annotator-agreement.md records the sample seed, the two label sets, raw agreement, Cohen's kappa, the per-partition split, and every gold record the exercise changed - OR the dated waiver, its decider, and the substitute.",
+        "Agreement >=90% on the 30, or a named list of the records that disagreed and what was done about each.",
+        "EVAL-6 cites this file by name when it freezes the manifest; the frozen set carries no unresolved disagreement.",
+        "Nothing here invents a second annotator. One person labelling twice is not two annotators and must not be recorded as agreement."
+      ],
+      "verify_commands": [
+        "$PY -I -c \"import json; d=json.load(open('eval/gold/agreement/sample-30.json')); print('sampled:', len(d['records']), 'seed:', d['seed'])\"",
+        "cat docs/etl/measurements/annotator-agreement.md",
+        "bash -c 'grep -qEi \"cohen|kappa|waiver\" docs/etl/measurements/annotator-agreement.md && echo agreement-or-waiver-recorded'"
+      ],
+      "commit_message": "test(eval): record the two-annotator agreement test behind the gold-set freeze"
+    },
+    {
       "id": "EVAL-6",
       "milestone": "M1",
       "title": "Freeze the gold set and record the legacy baseline",
       "owner": "junior",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 2,
+      "wave": 6,
       "depends_on": [
         "EVAL-2",
         "EVAL-3",
-        "EVAL-4"
+        "EVAL-4",
+        "EVAL-10"
       ],
       "files_owned": [
         "eval/gold/MANIFEST.sha256",
@@ -809,12 +919,14 @@
       "steps": [
         "Write `MANIFEST.sha256` over every gold file (sorted by name) and have `run_eval.py` refuse to run when a gold file's hash is absent from the manifest — an unfrozen gold set is a moving gate.",
         "Run P1 and P3 against `python_backend/wicketwise.db` and commit the output as `eval/results/baseline-legacy.json`.",
-        "Add to `eval/README.md`: this is the project's first reproducible accuracy number, the 43% figure in the git history is not reproducible (QA-3), and the baseline is a *detector*, not a target."
+        "Add to `eval/README.md`: `baseline-legacy.json` is produced by `--mode gold`, so it is the project's first reproducible **data-parity** number — gold SQL executed against the legacy database with no model in the loop. It is a *detector* for the cut-over (ADR-0011), not an accuracy baseline; the first accuracy number arrives at G-4 via `eval/run_predictions.py`. The 43% figure in the git history is not reproducible (QA-3).",
+        "Record which ground-truth route the gold set took, in one line, before the freeze, citing docs/etl/measurements/annotator-agreement.md (EVAL-10) by name: either K4's two-annotator / 30-question / >=90%-agreement test ran (give the date, the raw agreement and Cohen's kappa), or the owner waived it and G-1's single-lead re-derivation is the substitute (00 7). The freeze may not carry an unresolved annotator disagreement."
       ],
       "acceptance_criteria": [
         "`run_eval.py` exits non-zero when any gold file is edited without regenerating the manifest.",
         "`baseline-legacy.json` records the database SHA-256 and the harness version.",
-        "P2 is reported as `0/20 by construction` rather than skipped."
+        "P2 is reported as `0/20 by construction` rather than skipped.",
+        "eval/README.md names the ground-truth route - EVAL-10's agreement figure and kappa, or the recorded waiver with its date and decider - and calls baseline-legacy.json a data-parity detector rather than an accuracy figure."
       ],
       "verify_commands": [
         "$PY eval/run_eval.py --mode gold --db python_backend/wicketwise.db --gold eval/gold --out eval/results/baseline-legacy.json",
@@ -829,14 +941,16 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 3,
+      "wave": 7,
       "depends_on": [
         "COV-1",
         "EVAL-1",
         "EVAL-2",
         "EVAL-3",
         "EVAL-4",
-        "EVAL-6"
+        "EVAL-6",
+        "EVAL-9",
+        "EVAL-10"
       ],
       "files_owned": [],
       "steps": [
@@ -863,8 +977,10 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 0,
-      "depends_on": [],
+      "wave": 8,
+      "depends_on": [
+        "G-1"
+      ],
       "files_owned": [
         "python_backend/etl/__init__.py",
         "python_backend/etl/build_db.py",
@@ -898,7 +1014,7 @@
       "owner": "junior",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 1,
+      "wave": 9,
       "depends_on": [
         "ETL-1"
       ],
@@ -933,7 +1049,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 1,
+      "wave": 9,
       "depends_on": [
         "ETL-1"
       ],
@@ -948,13 +1064,15 @@
         "Store **both** ball-numbering schemes (`ball_in_over` counting re-bowls, `legal_ball_in_over` 1..6) — they differ on 35,647 rows (12.1%) and neither reconstructs the other. Do **not** carry the delivery-level venue string: it disagrees with the match's own info file in 845 of 1,243 matches.",
         "Declare **only real** foreign keys. The legacy schema's 35 junk self-referential FKs are ~1,900 of 3,933 rendered characters and teach wrong joins; the renderer will faithfully emit whatever is declared here.",
         "Keep index DDL in a separate `indexes.sql` — indexes are derived (2.7–4.8 MB each on the fact) and are built in the Docker layer, not committed.",
-        "`docs/etl/schema.md` documents every column in one table with its denominator role, because the corpus authors (M6) and the table docs (PRM-3) both code against this file."
+        "`docs/etl/schema.md` documents every column in one table with its denominator role, because the corpus authors (M6) and the table docs (PRM-3) both code against this file.",
+        "Reduced-overs innings (04 §T5, launch-blocking): add `innings.balls_bowled INTEGER NOT NULL`, `innings.overs_bowled REAL NOT NULL` and `innings.is_reduced INTEGER NOT NULL` (derived: any innings whose last over is below 19 and whose match has a `method`, an early chase completion or an all-out). 34 of 46 D/L innings are bowled at under 20 overs and 158 of 2,514 innings never reach over 16, so without these columns `phase` labels 2,653 deliveries 'powerplay' that were not one — the exact bug class this schema exists to kill. The columns must exist **before** ETL-11 builds the rollups, which aggregate by phase."
       ],
       "acceptance_criteria": [
         "`schema.sql` executes against an empty `:memory:` database with foreign keys on.",
         "`PRAGMA foreign_key_check` is clean after `indexes.sql` too.",
         "No column that a metric divides by is nullable.",
-        "This file is frozen at the end of this task: EVAL-5, PRM-3 and every COR-* task cite it, and a later change to it re-authors their work. A change after freeze needs a lead decision, recorded in `docs/etl/schema.md`."
+        "This file is frozen at the end of this task: EVAL-5, PRM-3 and every COR-* task cite it, and a later change to it re-authors their work. A change after freeze needs a lead decision, recorded in `docs/etl/schema.md`.",
+        "`innings` carries `balls_bowled`, `overs_bowled` and `is_reduced`, all `NOT NULL`, and `docs/etl/schema.md` states the convention verbatim: `phase` is absolute over position, not the playing conditions' proportional powerplay."
       ],
       "verify_commands": [
         "$PY -I -c \"import sqlite3,pathlib; c=sqlite3.connect(':memory:'); c.execute('PRAGMA foreign_keys=ON'); c.executescript(pathlib.Path('python_backend/etl/schema.sql').read_text()); c.executescript(pathlib.Path('python_backend/etl/indexes.sql').read_text()); print([r[0] for r in c.execute('SELECT name FROM sqlite_master WHERE type=\\\"table\\\" ORDER BY 1')])\"",
@@ -969,7 +1087,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 1,
+      "wave": 9,
       "depends_on": [
         "ETL-1"
       ],
@@ -1005,7 +1123,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 2,
+      "wave": 10,
       "depends_on": [
         "ETL-3"
       ],
@@ -1042,7 +1160,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 3,
+      "wave": 11,
       "depends_on": [
         "ETL-5"
       ],
@@ -1073,7 +1191,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 2,
+      "wave": 10,
       "depends_on": [
         "ETL-3",
         "ETL-4"
@@ -1085,13 +1203,13 @@
         "python_backend/tests/test_etl_dimensions.py"
       ],
       "steps": [
-        "Venues: the registry venue id is the only stable key — 60 raw strings collapse to 36 ids, and 5 ids carry two legitimate canonical names from genuine renames (Feroz Shah Kotla → Arun Jaitley). Keep every raw string in `venue_name` so the mapping stays auditable.",
+        "Venues - two mappings that DESIGN.md Schema warns must not be conflated, and this task owns only the first. The registry venue id is the only stable key: 41 info-file names -> 36 ids, 0 registry-absent, with 5 ids legitimately carrying two canonical names from genuine renames (Feroz Shah Kotla -> Arun Jaitley). That is the mechanical mapping the validity gate asserts. The other 42 delivery-row venue spellings appear nowhere in the info files or the registry [M] and are hand-curated in ETL-17, not here - do not invent entries for them. Keep every raw string in `venue_name` with its `source` so both mappings stay auditable.",
         "Franchises: there is **no team registry anywhere in the archive**, so this file owns team identity, built from uncopyrightable facts — 19 strings → 11 franchises with explicit rename boundaries (Daredevils → Capitals 2019, Kings XI → Punjab Kings 2021, Bangalore → Bengaluru 2024, Supergiant(s)). Deccan Chargers and Sunrisers Hyderabad stay **distinct**.",
         "Both maps are committed JSON with a `source` note per entry (Cricsheet registry, or the hand-curated rename fact). ~60 rename facts hand-curated and reviewable is the stated reason Wikipedia scraping is disproportionate.",
         "Fail the run on any raw string absent from the map — a silent fallthrough to a new id is how a venue count drifts."
       ],
       "acceptance_criteria": [
-        "All 60 raw venue strings map to one of exactly 36 ids; all 19 team strings map to one of exactly 11 franchises.",
+        "All 41 registry/info-file venue names map to one of exactly 36 ids with zero registry-absent rows; all 19 team strings map to one of exactly 11 franchises. The 42 delivery-row spellings are reported as unmapped and owned by ETL-17 - counted, never guessed.",
         "`team_name` rows carry `first_season` and `last_season` so a rename is queryable.",
         "A fabricated 20th team string makes the stage exit non-zero."
       ],
@@ -1103,13 +1221,48 @@
       "commit_message": "feat(etl): add the venue and franchise dimensions with curated renames"
     },
     {
+      "id": "ETL-17",
+      "milestone": "M2",
+      "title": "Curate the 42 delivery-row venue spellings (venues.csv)",
+      "owner": "junior",
+      "size": "M",
+      "estimate_minutes": 60,
+      "wave": 11,
+      "depends_on": [
+        "ETL-7"
+      ],
+      "files_owned": [
+        "python_backend/etl/data/venues.csv",
+        "python_backend/tests/test_etl_venues.py"
+      ],
+      "why": "DESIGN.md Schema corrects a claim the earlier plan carried: the registry holds 41 names -> 36 ids, and 42 of the 60 delivery-row venue strings appear nowhere in the info files or the registry [M]. Those 42 are REVIEWED work, not mechanical mapping - DESIGN.md calls them '~42 reviewed rows of work and a line item in the effort estimate, not hygiene; it was previously invisible because the two mappings were stated as one.' No task carried that line item until this one.",
+      "steps": [
+        "Extract the exact unmapped set from the data rather than trusting any count in a document: read the distinct venue strings from all_matches.csv, subtract the 41 names ETL-7 mapped, and write the remainder - expected 42 - into venues.csv as raw_string,venue_id,canonical_name,city,evidence. If the count is not 42, stop and report it; a drifted count means the snapshot moved.",
+        "Map each raw string to a REGISTRY VENUE ID THAT ALREADY EXISTS. These are spellings ('M Chinnaswamy Stadium, Bengaluru' vs 'M.Chinnaswamy Stadium'), not new grounds. Creating a new id here would re-introduce exactly the silent venue-count drift ETL-7 fails closed on.",
+        "`evidence` is mandatory per row and names WHY the mapping is right - the matching info-file name, the city field the same match carries (_info.csv has city for all 1,243 matches [M-prior]), or the rename fact with its hyperlink. A row whose evidence is 'obvious' is rejected at review.",
+        "Record what these rows are FOR: they are an AUDIT INPUT ONLY. The fact table's venue column is dropped (DESIGN.md Schema), so no answer depends on them - which is why this is a reviewed CSV rather than a gate-blocking map, and why a wrong row here cannot produce a wrong answer, only a wrong audit.",
+        "Keep it a CSV, not JSON: it is reviewed by a human in a pull request, 42 rows, one per line, and a diff over CSV rows is readable in a way a reformatted JSON object is not. State that reason in the header comment."
+      ],
+      "acceptance_criteria": [
+        "venues.csv has exactly one row per unmapped delivery-row spelling (expected 42), each with a non-empty venue_id that exists in ETL-7's registry mapping and a non-empty evidence.",
+        "A test asserts: every venue_id resolves, no row invents an id, no duplicate raw_string, and the union of ETL-7's 41 and this file's 42 covers every distinct delivery-row venue string in the fixture.",
+        "The file states in its header that these rows are an audit input and that fact.venue is dropped."
+      ],
+      "verify_commands": [
+        "$PY -m pytest python_backend/tests/test_etl_venues.py -q",
+        "$PY -I -c \"import csv; rows=list(csv.DictReader(open('python_backend/etl/data/venues.csv'))); print('rows:', len(rows)); assert all(r['venue_id'] and r['evidence'] for r in rows), 'missing id or evidence'\"",
+        "$PY -m ruff check python_backend && $PY -m ruff format --check python_backend"
+      ],
+      "commit_message": "feat(etl): curate the 42 delivery-row venue spellings with per-row evidence"
+    },
+    {
       "id": "ETL-8",
       "milestone": "M2",
       "title": "Player and alias dimensions from the registry and people.csv",
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 2,
+      "wave": 10,
       "depends_on": [
         "ETL-3",
         "ETL-4"
@@ -1139,13 +1292,51 @@
       "commit_message": "feat(etl): build the player and alias dimensions from the Cricsheet registry"
     },
     {
+      "id": "SPK-1",
+      "milestone": "M2",
+      "title": "Conditional spike: read player_meta.rda with pyreadr on Python 3.12",
+      "owner": "lead",
+      "size": "M",
+      "estimate_minutes": 60,
+      "wave": 11,
+      "depends_on": [
+        "ETL-8"
+      ],
+      "files_owned": [
+        "scripts/spike_player_meta.py",
+        "docs/etl/spikes/player-meta-rda.md"
+      ],
+      "conditional": "DISPATCHED ONLY IF the owner answers 'yes' to the player_meta licence question (02 7 item 1, 00 6.3 A4, deferred D-1). On 'no' it is closed unstarted and D-1 stands; on 'hand-curated CSV instead' it is replaced by an authoring task that is not this one.",
+      "why": "02-data-sources.md 3.2 approves the cricketdata CRAN player_meta snapshot conditionally and records that 'no task in 03/tasks.json covers that spike today, so a yes currently starts with unestimated work'. This is that task.",
+      "steps": [
+        "CHECK THE GATE FIRST. If 02 7 item 1 is unanswered, stop and report 'blocked on an owner decision' - do not install anything. The whole point of the gating is that pyreadr is not added to the dependency tree on a maybe.",
+        "Install pyreadr into a throwaway /tmp/wicketwise-spike/rda/ virtualenv on Python 3.12, not into .venv and not into python_backend/requirements.txt. Whether a 3.12 wheel exists at all is [UNVERIFIED] in 02 3.2 - that unknown is the first thing this spike closes, and a build from source on the deploy runtime is itself a finding.",
+        "Read the bundled data/player_meta.rda (471,381 B) and ASSERT THE 11 COLUMN NAMES. 02 8.2 records that they are inferred from the package source, never read: 7 core fields from fetch_player_meta.R, cricsheet_id/unique_name from update_player_meta.R, birthplace/playing_role from a vignette only. Print what is actually there and mark each column confirmed or absent - a changed column set invalidates the join plan, not just the reader.",
+        "Emit ONE VENDORED CSV CARRYING ITS PROVENANCE - source URL, package version (0.3.0), licence (GPL-3), snapshot date (2025-03-24), row count (documented 16,101) and the .rda's SHA-256 - so the join never reads a binary R artifact at build time and pyreadr disappears with the conversion rather than becoming a dependency.",
+        "Do NOT join yet, and do not call core.espnuk.org or any ESPN host - ever, from any code path (02 4). The join path is published (identifier <-> key_cricinfo, key_cricinfo_2 as the two-profile fallback) and is copied, not rediscovered, by whatever task follows this one.",
+        "Write the finding up either way: wheel installs or not, 11 columns confirmed or not, rows read, and the honest coverage consequence - the snapshot is frozen at 2025-03-24 while the matches run to 2026-05-31, so IPL 2025-post-March and every 2026 debutant are ABSENT, the join succeeds structurally and returns nothing, and ADR-0012's 'Unknown' row is what catches it."
+      ],
+      "acceptance_criteria": [
+        "The spike reports a decision-grade answer: pyreadr on 3.12 installs / does not install, the 11 columns are / are not what 02 8.2 inferred, and the row count read.",
+        "A vendored CSV exists with every provenance field above, OR the document states why none was produced.",
+        "Nothing outside scripts/ and docs/ changes: no requirements.txt edit, no .venv mutation, no network call to any ESPN host.",
+        "The document closes or re-states 02 8.2's unknown #2 in one line, so the next reader does not re-run the spike."
+      ],
+      "verify_commands": [
+        "bash -c 'test -f docs/etl/spikes/player-meta-rda.md && grep -qiE \"pyreadr|wheel\" docs/etl/spikes/player-meta-rda.md && echo spike-recorded'",
+        "bash -c 'git diff --name-only -- python_backend/requirements.txt python_backend/requirements-dev.txt | grep . && { echo \"LEAKED DEPENDENCY\"; exit 1; } || echo no-dependency-added'",
+        "bash -c 'grep -rn \"espnuk\\|espncricinfo.com/ci\" scripts/spike_player_meta.py && exit 1 || echo no-espn-call'"
+      ],
+      "commit_message": "docs(etl): record the gated player_meta.rda reader spike and its provenance CSV"
+    },
+    {
       "id": "ETL-9",
       "milestone": "M2",
       "title": "Attribute port from the legacy database, with the appearance-count cross-check",
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 3,
+      "wave": 11,
       "depends_on": [
         "ETL-8"
       ],
@@ -1182,7 +1373,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 3,
+      "wave": 11,
       "depends_on": [
         "ETL-3",
         "ETL-4",
@@ -1218,7 +1409,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 4,
+      "wave": 12,
       "depends_on": [
         "ETL-10"
       ],
@@ -1247,17 +1438,18 @@
     {
       "id": "ETL-12",
       "milestone": "M2",
-      "title": "Validation gate: four axes, fail-closed",
+      "title": "Validation gate: five axes, fail-closed",
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 5,
+      "wave": 13,
       "depends_on": [
         "ETL-10",
         "ETL-11",
         "ETL-7",
         "ETL-8",
-        "ETL-9"
+        "ETL-9",
+        "ETL-17"
       ],
       "files_owned": [
         "python_backend/etl/validate.py",
@@ -1266,23 +1458,25 @@
       "steps": [
         "**Completeness** — 295,732 deliveries, 1,243 matches, 2,514 innings, 401,738 total runs.",
         "**Uniqueness** — every primary key; no orphan ball-level rows; and **no two legacy names mapping to one player**, which is the check that catches silent false attribution.",
-        "**Validity** — dates are ISO-8601 (the 517-of-577 trap); all 60 raw venue strings map to one of 36 ids; all 19 team strings map to a franchise; every striker, non-striker and bowler appears in that match's squad (measured 0 violations today, so a non-zero count is a real regression).",
+        "**Validity** - dates are ISO-8601 (the 517-of-577 trap); venues are TWO mappings and the axis asserts both: ETL-7's 41 registry/info-file names resolve to one of 36 ids with zero registry-absent rows, AND ETL-17's 42 curated delivery-row spellings together with those 41 cover every distinct venue string in the input, with zero rows falling through to a new id; all 19 team strings map to a franchise; every striker, non-striker and bowler appears in that match's squad (measured 0 violations today, so a non-zero count is a real regression).",
         "**Consistency** — rollup totals equal fact totals, and the 2008–2016 cross-check against the legacy database (577 matches, 6,727 wicket rows, 7,469 extras rows, deliveries within +8, runs within +53).",
         "Fail-closed: a non-zero exit **deletes the candidate file** and leaves the previously published artifact in place. Print one line per axis with the expected and actual value — a gate that only says 'failed' costs an hour of bisecting.",
-        "Each expected count lives in one constants block with a comment naming where it came from, so a legitimate upstream change is a one-line edit with a provenance note."
+        "Each expected count lives in one constants block with a comment naming where it came from, so a legitimate upstream change is a one-line edit with a provenance note.",
+        "Fifth axis (04 §T5): **every innings either has ≥1 row in each phase, or is flagged `is_reduced`.** Expected: 34 flagged D/L innings and 158 innings with no over-16 rows. The four original axes cannot catch this because every row has a valid `phase` value."
       ],
       "acceptance_criteria": [
-        "All four axes pass on the full build.",
+        "All five axes pass on the full build.",
         "Corrupting one row in a copy of the candidate (e.g. nulling a venue mapping) makes the gate exit non-zero, name the axis and delete the candidate.",
         "The gate never mutates the published artifact.",
-        "Exit codes are distinct per axis so CI can report which one failed."
+        "Exit codes are distinct per axis so CI can report which one failed.",
+        "The fifth axis fails a fixture whose reduced innings is not flagged, and the run deletes the candidate file rather than publishing it."
       ],
       "verify_commands": [
         "$PY -I python_backend/etl/build_db.py --extract-dir data/work/cricsheet/extract --people data/raw/cricsheet/2026-12-17/people.csv --out /tmp/wicketwise-spike/candidate.db --manifest /tmp/wicketwise-spike/manifest.json --skip-fetch",
         "$PY -m pytest python_backend/tests -q",
         "cat /tmp/wicketwise-spike/manifest.json"
       ],
-      "commit_message": "feat(etl): add the fail-closed four-axis validation gate"
+      "commit_message": "feat(etl): add the fail-closed five-axis validation gate"
     },
     {
       "id": "ETL-13",
@@ -1291,7 +1485,7 @@
       "owner": "junior",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 6,
+      "wave": 14,
       "depends_on": [
         "ETL-12"
       ],
@@ -1324,7 +1518,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 6,
+      "wave": 14,
       "depends_on": [
         "ETL-12"
       ],
@@ -1335,7 +1529,7 @@
       "steps": [
         "Build a fixture from two real matches — one pre-2016 and one post-2020 — by copying their `<id>.csv` and `<id>_info.csv` out of `data/work/cricsheet/extract` and writing a matching mini `all_matches.csv` (header plus those two matches' rows, in the same order the archive uses).",
         "Include a `people.csv` subset covering exactly the players in those two matches, and the Cricsheet `README.txt` and `LICENSE.txt` so the fixture carries its own attribution.",
-        "Write the end-to-end test: run the whole pipeline against the fixture into `tmp_path`, assert the row counts, assert the manifest checksums are stable across two runs, and assert the gate's four axes all report on the fixture's own expected numbers.",
+        "Write the end-to-end test: run the whole pipeline against the fixture into `tmp_path`, assert the row counts, assert the manifest checksums are stable across two runs, and assert the gate's five axes all report on the fixture's own expected numbers.",
         "Keep the fixture under ~200 kB; this runs on every CI push."
       ],
       "acceptance_criteria": [
@@ -1356,7 +1550,7 @@
       "owner": "lead",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 7,
+      "wave": 15,
       "depends_on": [
         "ETL-14",
         "CI-2"
@@ -1375,7 +1569,7 @@
         "No CI job reaches cricsheet.org."
       ],
       "verify_commands": [
-        "gh run list --limit 3",
+        "$GH run list --limit 3",
         "grep -n 'etl' .github/workflows/ci.yml"
       ],
       "commit_message": "ci: gate the ETL fixture build, checksums and peak RSS"
@@ -1387,7 +1581,7 @@
       "owner": "junior",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 7,
+      "wave": 15,
       "depends_on": [
         "ETL-13"
       ],
@@ -1418,7 +1612,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 8,
+      "wave": 16,
       "depends_on": [
         "ETL-12",
         "ETL-13",
@@ -1452,7 +1646,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 9,
+      "wave": 17,
       "depends_on": [
         "ETL-2",
         "ETL-4",
@@ -1463,7 +1657,8 @@
         "ETL-14",
         "ETL-15",
         "ETL-16",
-        "CI-3"
+        "CI-3",
+        "ETL-17"
       ],
       "files_owned": [],
       "steps": [
@@ -1473,7 +1668,7 @@
         "Check the fixture archive carries Cricsheet's licence text."
       ],
       "acceptance_criteria": [
-        "The four-axis gate passes on a full build.",
+        "The five-axis gate passes on a full build.",
         "Three bowlers re-derived by hand agree.",
         "CI's `etl` job is green.",
         "No semantic rule appears in both Python and SQL."
@@ -1481,7 +1676,7 @@
       "verify_commands": [
         "$PY -m pytest python_backend/tests -q",
         "$PY -m ruff check python_backend && $PY -m ruff format --check python_backend",
-        "gh run list --limit 3"
+        "$GH run list --limit 3"
       ],
       "commit_message": "chore: close milestone M2 (ETL and the typed schema)"
     },
@@ -1492,10 +1687,11 @@
       "owner": "lead",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 9,
+      "wave": 18,
       "depends_on": [
         "ETL-16",
-        "DOC-3"
+        "DOC-3",
+        "G-2"
       ],
       "files_owned": [
         "python_backend/data/wicketwise.db.gz",
@@ -1530,7 +1726,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 10,
+      "wave": 19,
       "depends_on": [
         "DB-1"
       ],
@@ -1542,18 +1738,20 @@
         "Convert the single-stage image to two stages. The builder decompresses the gz with **stdlib `gzip`** (no `apt-get`, no new layer) and applies `indexes.sql`; the final stage copies only the resulting `.db`. One stage would carry the 8.91 MB gz *and* the 39.53 MB database *and* the indexes in the same layer.",
         "Prune `python_backend/etl` and `python_backend/tests/fixtures` from the image in `.dockerignore` — the web process never imports the ETL (ETL-1) and the image should not be able to.",
         "Keep every property the current Dockerfile documents: root-owned tree, non-root `appuser`, `PYTHONDONTWRITEBYTECODE`, `${PORT}` expansion, `--workers 1`, `--proxy-headers`, no HEALTHCHECK.",
-        "Keep the build context at the repository root (`render.yaml` sets `dockerContext: .`)."
+        "Keep the build context at the repository root (`render.yaml` sets `dockerContext: .`).",
+        "04 T10's gunzip half lands here; its buildFilter half lands in DB-4."
       ],
       "acceptance_criteria": [
-        "The image contains `/app/python_backend/data/wicketwise.db` with its indexes and **no** `.gz` and no `etl/` directory.",
-        "`docker image ls` shows the final image no more than ~45 MB larger than the pre-change one.",
-        "Index creation in the build takes under 2 s and is printed.",
-        "The container starts and `GET /health` answers with `GOOGLE_API_KEY` unset."
+        "The image contains /app/python_backend/data/wicketwise.db with its indexes and NO .gz and no etl/ directory. Asserted on the CI runner; locally the same properties are asserted against the Dockerfile text and a real gunzip-plus-index run in /tmp/wicketwise-spike/.",
+        "`docker image ls` shows the final image no more than ~45 MB larger than the pre-change one - CI-only, recorded as deferred if the image job has not run.",
+        "Index creation takes under 2 s and is printed. The timing is measurable here: apply indexes.sql to a decompressed copy in /tmp/wicketwise-spike/ with the project venv.",
+        "The container starts and GET /health answers with GOOGLE_API_KEY unset - CI-only. Locally, prove the same property without Docker: `GOOGLE_API_KEY= $PY -c 'import python_backend.main'` must not raise, since nothing may touch the network at import."
       ],
       "verify_commands": [
-        "docker build -f python_backend/Dockerfile -t wicketwise-api .",
-        "docker run --rm wicketwise-api ls -la /app/python_backend/data",
-        "bash -c 'docker run --rm wicketwise-api sh -c \"ls /app/python_backend/etl 2>/dev/null && echo ETL-SHIPPED && exit 1 || echo etl-pruned\"'"
+        "bash -c 'mkdir -p /tmp/wicketwise-spike && $PY -I -c \"import gzip,shutil; shutil.copyfileobj(gzip.open(\\\"python_backend/data/wicketwise.db.gz\\\",\\\"rb\\\"), open(\\\"/tmp/wicketwise-spike/db-check.db\\\",\\\"wb\\\"))\" && sqlite3 /tmp/wicketwise-spike/db-check.db < python_backend/etl/indexes.sql && echo gunzip-and-index-ok'",
+        "bash -c 'grep -qn \"^FROM .* AS builder\" python_backend/Dockerfile && grep -qn gzip python_backend/Dockerfile && echo builder-stage-present'",
+        "bash -c 'grep -q \"python_backend/etl\" .dockerignore && grep -q \"tests/fixtures\" .dockerignore && echo etl-pruned-from-context'",
+        "bash -c 'GOOGLE_API_KEY= $PY -c \"import python_backend.main\" && echo imports-without-key'"
       ],
       "commit_message": "build(backend): decompress and index the artifact in a builder stage"
     },
@@ -1564,7 +1762,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 11,
+      "wave": 20,
       "depends_on": [
         "DB-2",
         "COV-1"
@@ -1593,7 +1791,10 @@
         "$PY -m ruff check python_backend && $PY -m ruff format --check python_backend",
         "bash -c 'WICKETWISE_DB_PATH=$PWD/python_backend/wicketwise.db $PY -c \"from python_backend.main import create_app; create_app()\" 2>&1 | tail -2'"
       ],
-      "commit_message": "feat(backend): serve the Cricsheet schema and report pipeline and schema versions"
+      "commit_message": "feat(backend): serve the Cricsheet schema and report pipeline and schema versions",
+      "external_coordination": [
+        "06-llm-provider.md LLM-3 owns python_backend/main.py, errors.py and schemas.py for the provider/model fields on /health; DB-3 adds pipeline_version and schema_version to the same response — sequence DB-3 after LLM-3 or fold both into one /health change"
+      ]
     },
     {
       "id": "DB-4",
@@ -1602,7 +1803,7 @@
       "owner": "junior",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 12,
+      "wave": 21,
       "depends_on": [
         "DB-3"
       ],
@@ -1612,20 +1813,27 @@
         "docs/etl/rollback.md"
       ],
       "steps": [
-        "Point `WICKETWISE_DB_PATH` at `python_backend/data/wicketwise.db` and document it in `.env.example` beside the existing variables.",
-        "Keep `render.yaml`'s `buildFilter` covering `python_backend/**` (the artifact is inside it, so a data refresh correctly triggers a rebuild) and add nothing else.",
-        "Write the rollback: the new database is a **new file**, so rollback is one environment variable plus a redeploy — no schema migration, because nothing is migrated in place and no user writes either file. State that the corpus carries a `schema_version` a rolled-back binary refuses, so an old build cannot be fed new-schema examples."
+        "Point WICKETWISE_DB_PATH at python_backend/data/wicketwise.db and document it in .env.example beside the existing variables.",
+        "Keep render.yaml's buildFilter covering python_backend/** (the artifact is inside it, so a data refresh correctly triggers a rebuild) and add nothing else. Record 04 T10's objection in docs/etl/rollback.md rather than silently accepting it: that filter means every ETL commit redeploys production, and the trade (a data refresh must redeploy) is the reason it stays.",
+        "Lower MAX_CONCURRENT_PIPELINES from 2 to 1, or gate on tokens instead of requests. This is a capacity fix, not tuning: at nfr-4b's budget one question plus a repair is roughly a whole ~8K-token minute, so a second concurrent pipeline cannot be served and =2 only converts a queue into a 429 (DESIGN.md 3, consequence 3). If a token-aware gate is preferred over a hard =1, say so in docs/etl/rollback.md and leave the implementation to 06 - do not ship both.",
+        "Do NOT add GROQ_API_KEY here. render.yaml's provider env block belongs to 06's LLM-4, which owns this same file; adding the key in both tasks guarantees a conflict. This task adds WICKETWISE_DB_PATH and the concurrency value and nothing provider-shaped.",
+        "Write the rollback: the new database is a NEW FILE, so rollback is one environment variable plus a redeploy - no schema migration, because nothing is migrated in place and no user writes either file. State that the corpus carries a schema_version a rolled-back binary refuses, so an old build cannot be fed new-schema examples."
       ],
       "acceptance_criteria": [
-        "`.env.example` documents the variable with its default.",
+        ".env.example documents the variable with its default.",
         "The rollback procedure is three steps or fewer and names the exact variable value.",
-        "`render.yaml` still sets no `PORT` and still marks the three secrets `sync: false`."
+        "render.yaml still sets no PORT, and EVERY secret it declares is `sync: false` - stated as a property, not a count, because LLM-4 adds GROQ_API_KEY to the same list and a criterion reading 'the three secrets' is falsified the moment it lands (HANDOFF 3.3 lists four).",
+        "MAX_CONCURRENT_PIPELINES is 1, or the token-aware alternative is named with its owner."
       ],
       "verify_commands": [
         "grep -n WICKETWISE_DB_PATH .env.example render.yaml",
-        "cat docs/etl/rollback.md"
+        "cat docs/etl/rollback.md",
+        "bash -c 'grep -c \"sync: false\" render.yaml; grep -n MAX_CONCURRENT_PIPELINES -A1 render.yaml'"
       ],
-      "commit_message": "build(backend): point the deployment at the new artifact and document rollback"
+      "commit_message": "build(backend): point the deployment at the new artifact and document rollback",
+      "external_coordination": [
+        "06-llm-provider.md LLM-4 owns render.yaml and .env.example for GROQ_API_KEY / LLM_PROVIDER / GEMINI_* ; DB-4 must land after it or merge with it"
+      ]
     },
     {
       "id": "DB-5",
@@ -1634,7 +1842,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 12,
+      "wave": 21,
       "depends_on": [
         "DB-3"
       ],
@@ -1667,7 +1875,7 @@
       "owner": "junior",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 10,
+      "wave": 19,
       "depends_on": [
         "DB-1"
       ],
@@ -1675,20 +1883,26 @@
         "src/components/attribution.tsx"
       ],
       "steps": [
-        "Add a small server component rendering the §4.3 notice verbatim: 'Contains information from Cricsheet which is made available under the ODC Attribution License', with both links.",
-        "Mount it in the dashboard footer. **Coordination:** `src/app/dashboard/layout.tsx` is owned by `docs/planning/05-frontend-ux-and-navigation.md` FE-UX-9; either sequence this after FE-UX-9 or hand the one-line mount to whoever holds that file. Do not edit it in parallel.",
-        "Static text only — no client component, no state, no new dependency."
+        "Add a small server component rendering the 4.3 notice verbatim: 'Contains information from Cricsheet which is made available under the ODC Attribution License', with both links.",
+        "THIS TASK OWNS THE <footer> THE NOTICE LIVES IN - the element and its markup ship inside attribution.tsx, so mounting it is one import plus one <Attribution /> line and nothing else. That is deliberate: the less the mount is, the less there is to conflict over.",
+        "Coordination, and the id matters: src/app/dashboard/layout.tsx is owned by docs/planning/05-frontend-ux-and-navigation.md FE-NAV-2, which rewrites that file wholesale as the server shell. (Earlier drafts named FE-UX-9; 05 defines FE-UX-1..FE-UX-6 and FE-NAV-1..FE-NAV-16, and no FE-UX-9 exists.) Either sequence this after FE-NAV-2 and add the one line, or hand the line to FE-NAV-2's owner and let the rewrite carry it. Never edit that file in parallel with FE-NAV-2 - a wholesale rewrite will not merge with a one-line insert.",
+        "Static text only - no client component, no state, no new dependency."
       ],
       "acceptance_criteria": [
-        "The notice renders on every dashboard route with working links.",
+        "The notice renders on every dashboard route with working links, inside a <footer> this task owns.",
         "`npm run typecheck`, `lint`, `format:check` and `build` all pass.",
-        "No file owned by an FE-UX task is modified by this task."
+        "No file owned by an FE-UX or FE-NAV task is modified by this task; the mount is recorded as done by FE-NAV-2 or pending FE-NAV-2, never as silently applied.",
+        "`grep -LF 'Contains information from' src/components/attribution.tsx` prints nothing (02 9's canonical-sentence check, on the carrier this task owns)."
       ],
       "verify_commands": [
         "npm run typecheck && npm run lint && npm run format:check && npm run build",
-        "grep -rn 'opendatacommons.org' src | head -3"
+        "grep -rn 'opendatacommons.org' src | head -3",
+        "bash -c 'grep -LF \"Contains information from\" src/components/attribution.tsx | grep . && exit 1 || echo attribution-string-present'"
       ],
-      "commit_message": "feat(frontend): show the Cricsheet ODC-By attribution notice"
+      "commit_message": "feat(frontend): show the Cricsheet ODC-By attribution notice",
+      "external_coordination": [
+        "05 FE-NAV-2 owns src/app/dashboard/layout.tsx and rewrites it wholesale. The one-line <Attribution /> mount is sequenced after FE-NAV-2 or handed to its owner; this task never edits that file."
+      ]
     },
     {
       "id": "EVAL-7",
@@ -1697,7 +1911,7 @@
       "owner": "lead",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 12,
+      "wave": 21,
       "depends_on": [
         "DB-3",
         "EVAL-5",
@@ -1731,7 +1945,7 @@
       "owner": "lead",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 13,
+      "wave": 22,
       "depends_on": [
         "DB-4",
         "DB-5",
@@ -1742,16 +1956,20 @@
       "steps": [
         "Review the junior tasks, then run the gate: **P1 must not regress** against `baseline-legacy.json` except for explained deltas.",
         "Deploy to Render and confirm `/health` reports both versions and that the instance serves after a cold start.",
-        "Confirm the legacy database is still tracked and the rollback works end to end — actually perform it once, then roll forward."
+        "Confirm the legacy database is still tracked and the rollback works end to end — actually perform it once, then roll forward.",
+        "Run the FULL attribution grep, which only becomes runnable here (02 9, 04 T7): every carrier now exists - README.md (DOC-4), data/raw/*/README.md, the artifact-side licence text and provenance row (DB-1), and the UI notice (DB-6). This is the first point in the plan where the four-carrier check can pass, so it is the gate's job and not an earlier task's. data/NOTICE.md is deliberately NOT in the list (deferred D-8: no task owns it).",
+        "Read GATE-A as what it is: a DATA-PARITY comparison of one gold-SQL run against another, with no model in the loop (ADR-0011). It cannot certify accuracy, and the first accuracy number is G-4's, from EVAL-9's predictions. Record any delta's cause in those terms."
       ],
       "acceptance_criteria": [
-        "GATE-A passes.",
-        "The deployed instance answers `/health` with the new versions.",
-        "A rollback was executed and reverted, not just documented."
+        "GATE-A passes, and the report says explicitly that it is a parity result rather than an accuracy result.",
+        "The deployed instance answers /health with the new versions.",
+        "A rollback was executed and reverted, not just documented.",
+        "`grep -rLF 'Contains information from' README.md data/raw/*/README.md src/components/attribution.tsx python_backend/data/PROVENANCE.json` prints nothing, and the notice row is present inside the database."
       ],
       "verify_commands": [
         "$PY eval/run_eval.py --mode gold --db python_backend/data/wicketwise.db --gold eval/gold --out /tmp/wicketwise-spike/gate-a.json",
-        "curl -fsS \"$RENDER_URL/health\""
+        "curl -fsS \"$RENDER_URL/health\"",
+        "bash -c 'out=$(grep -rLF \"Contains information from\" README.md data/raw/*/README.md src/components/attribution.tsx python_backend/data/PROVENANCE.json); [ -z \"$out\" ] && echo all-carriers-attributed || { echo \"MISSING: $out\"; exit 1; }'"
       ],
       "commit_message": "chore: close milestone M3 (artifact and cut-over)"
     },
@@ -1762,10 +1980,11 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 12,
+      "wave": 23,
       "depends_on": [
         "DB-3",
-        "CI-3"
+        "CI-3",
+        "G-3"
       ],
       "files_owned": [
         "python_backend/schema_context.py",
@@ -1785,7 +2004,7 @@
       ],
       "verify_commands": [
         "$PY -m pytest python_backend/tests -q",
-        "gh run list --limit 3",
+        "$GH run list --limit 3",
         "$PY -m ruff check python_backend && $PY -m ruff format --check python_backend"
       ],
       "commit_message": "refactor(backend): render the whole schema and assert its token budget"
@@ -1797,7 +2016,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 2,
+      "wave": 10,
       "depends_on": [
         "ETL-3"
       ],
@@ -1809,7 +2028,8 @@
         "One record per metric: `name`, `aliases`, `definition`, `numerator`, `denominator`, `sql_fragment`, `qualification_floor`, `notes`. Target ~30 metrics and ~2,400 tokens stuffed.",
         "Write the denominators from DESIGN.md §Vocabulary, not from memory: strike rate over **balls faced** (wides excluded only), economy over **legal balls** (wides and no-balls excluded) with **bowler-charged runs** (byes and leg-byes excluded), bowling average over **bowler wickets** (run-outs excluded).",
         "Every rate metric states a qualification floor (e.g. 'minimum 60 balls faced'), because a 100% strike rate over one ball is the most common confidently-wrong answer shape.",
-        "Each `sql_fragment` must reference real columns from `python_backend/etl/schema.sql` and execute."
+        "Each `sql_fragment` must reference real columns from `python_backend/etl/schema.sql` and execute.",
+        "Add the phase convention verbatim as a glossary entry (04 §T5 step 3): *\"`phase` is absolute over position, not the playing conditions' proportional powerplay. In a reduced innings the powerplay was shorter than overs 1–6; filter on `innings.is_reduced` to exclude them.\"* It is stuffed into every prompt, so it costs tokens once and reaches every answer."
       ],
       "acceptance_criteria": [
         "~30 records, each with a non-empty denominator and a floor.",
@@ -1829,7 +2049,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 2,
+      "wave": 10,
       "depends_on": [
         "ETL-3"
       ],
@@ -1861,7 +2081,7 @@
       "owner": "junior",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 4,
+      "wave": 12,
       "depends_on": [
         "COV-1",
         "ETL-9"
@@ -1887,13 +2107,13 @@
       "commit_message": "feat(backend): derive the coverage notes the prompt stuffs"
     },
     {
-      "id": "PRM-5",
+      "id": "PRM-7",
       "milestone": "M4",
-      "title": "Assemble the sql_generation prompt and assert its budget",
+      "title": "Trim the stuffed context to ~1,700 tok and gate it in CI",
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 13,
+      "wave": 24,
       "depends_on": [
         "PRM-1",
         "PRM-2",
@@ -1901,27 +2121,70 @@
         "PRM-4"
       ],
       "files_owned": [
+        "python_backend/prompt_context.py",
+        "python_backend/tests/test_prompt_context.py",
+        ".github/workflows/ci.yml"
+      ],
+      "why": "PRM-2, PRM-3 and PRM-4 author ~2,400 + ~1,540 + ~1,400 = ~5,340 tok of glossary, table docs and coverage notes. DESIGN.md 3 (the token-budget section written after the 2026-12-18 provider decision) says that keeping sql_generation plus one repair inside Groq's ~8,000-token minute caps generation at ~6,000, and that schema (981) + k=4 pairs (3,088) + system/entity/question (~250) is already ~4,320 - leaving ~1,700 tok for all three. It calls the trim 'a real retreat from stuff everything' and makes the exact trim 'an implementation task gated by the CI token assertion'. Without this task PRM-5 cannot meet its ceiling and the design's own arithmetic does not close.",
+      "steps": [
+        "Add python_backend/prompt_context.py: one function that assembles the stuffed block from the three data files and returns it WITH its token count and per-source breakdown. Nothing else may assemble that block - PRM-5 consumes this and the eval harness reports it, so there is exactly one place the budget can be violated.",
+        "Trim by the rule DESIGN.md gives, not by taste: glossary -> the metrics the corpus actually uses (read the intents from corpus/v2/ and keep those entries WHOLE with their denominators - an entry with its formula cut is worse than one omitted); table docs -> the fact table and the rollups (the dimensions are legible from the rendered schema); coverage notes -> the window plus the handedness caveat (the two that change an answer).",
+        "Keep the full files on disk and trim at assembly time. The glossary is also read by G-4's audit and by every COR-* author, who need the entries the prompt drops - trimming the FILE would break the authoring loop to save prompt tokens.",
+        "Assert <=1,700 tok in a test and add the same assertion as a CI step beside PRM-1's schema budget, printing the breakdown on failure so the next author sees which source grew. Count tokens the same way PRM-1 does and say so; a budget enforced with two different tokenizers is not enforced.",
+        "Record what was dropped, in the test's docstring and in the commit body: which glossary entries, which tables, which notes. This is a RETREAT and the next person must be able to see its cost - if accuracy drops at GATE-B the first hypothesis is this trim, and an undocumented trim cannot be tested as a hypothesis.",
+        "State the alternative that was NOT taken: retrieving the glossary instead of stuffing it would spend an embed_query round trip against a ~20/day quota to save tokens already in hand (DESIGN.md 3) - which is why trimming, not retrieving, is the answer."
+      ],
+      "acceptance_criteria": [
+        "The assembled stuffed block measures <=1,700 tok for a representative question; the test records the number and the three-way breakdown; the assertion runs in CI.",
+        "Every kept glossary entry is intact - formula, SQL fragment and qualification floor - with no entry half-trimmed.",
+        "The three source files are unmodified; the trim lives in the assembler.",
+        "The commit body lists exactly what was dropped and names GATE-B as the place its cost shows up."
+      ],
+      "verify_commands": [
+        "$PY -m pytest python_backend/tests/test_prompt_context.py -q",
+        "$PY -m pytest python_backend/tests -q",
+        "bash -c 'grep -n \"prompt_context\\|1700\\|1,700\" .github/workflows/ci.yml | head -3'",
+        "$PY -m ruff check python_backend && $PY -m ruff format --check python_backend"
+      ],
+      "commit_message": "refactor(backend): trim the stuffed context to the provider's token budget"
+    },
+    {
+      "id": "PRM-5",
+      "milestone": "M4",
+      "title": "Assemble the sql_generation prompt inside the provider's token window",
+      "owner": "lead",
+      "size": "M",
+      "estimate_minutes": 60,
+      "wave": 25,
+      "depends_on": [
+        "PRM-1",
+        "PRM-2",
+        "PRM-3",
+        "PRM-4",
+        "PRM-7"
+      ],
+      "files_owned": [
         "python_backend/agents/text_to_sql.py",
         "python_backend/tests/test_prompts.py"
       ],
       "steps": [
-        "Compose: system role + whole schema (981) + glossary (~2,400) + table docs (~1,540) + coverage (~1,400) + k=4 pairs (3,088) + the resolved entity hint + the question ≈ **9,700 tokens**, falling to ~8,500 once corpus v2's shorter pairs land. Against 4,336 today, and against 81,000 if the pair corpus were stuffed whole — which is why retrieval stays.",
-        "Everything stuffed goes in the **system** role; the user's question stays a user-role template parameter (LLM-8). The existing brace-robustness tests must keep passing.",
-        "Add a budget test asserting the assembled prompt is ≤10,000 tokens for a representative question, and print the component breakdown on failure so the next author knows which part grew.",
-        "Do not add an LLM call. nfr-4: a design that adds a call must delete one."
+        "Compose: system role + whole schema (981) + THE TRIMMED STUFFED BLOCK FROM PRM-7 (~1,700 tok, not the ~5,340 the three source files hold) + k=4 pairs (3,088) + the resolved entity hint + the question = ~5,800-6,000 tokens. Against 4,336 today, against ~9,700 for the untrimmed form, and against 81,000 if the pair corpus were stuffed whole - which is why retrieval stays and why the trim is not optional.",
+        "Everything stuffed goes in the system role; the user's question stays a user-role template parameter (LLM-8). The existing brace-robustness tests must keep passing.",
+        "Add a budget test asserting the assembled prompt is <=6,000 tokens for a representative question, printing the component breakdown on failure. The ceiling is the PROVIDER'S, not the content's: Groq's openai/gpt-oss-120b allows ~8,000 tokens/minute and one question must leave room for a ~2,000-token repair inside the same window (nfr-4b, DESIGN.md 3). A 10,000-token prompt does not merely cost more - it cannot be served at all inside one minute's allowance.",
+        "Do not add an LLM call AND do not add a token without deleting one (nfr-4 / nfr-4b). At ~6,000 + 2,000 + ~1,100 + ~550 = ~9,700 tok per question, Groq's ~200K/day is ~20 questions/day, so prompt size is the capacity knob and RAG_K / PROMPT_MAX_ROWS are capacity settings rather than quality settings."
       ],
       "acceptance_criteria": [
-        "The assembled prompt measures within ±10% of 9,700 tokens and the test records the number.",
+        "The assembled prompt measures <=6,000 tokens for the representative question, the test records the number and the per-component breakdown, and the same assertion runs in CI (added by PRM-7, which owns the CI step).",
         "`{`, `}`, `{{` and `{Virat Kohli}` still construct without raising (existing tests).",
         "No user text enters the system role.",
-        "The per-question LLM call count is unchanged at this point in the sequence."
+        "The per-question LLM call count is unchanged at this point in the sequence, and the per-question TOKEN count is recorded beside it."
       ],
       "verify_commands": [
         "$PY -m pytest python_backend/tests -q",
         "$PY -m ruff check python_backend && $PY -m ruff format --check python_backend",
         "$PY -I -c \"import sys; sys.path.insert(0,'.'); print('budget test is the gate; see tests/test_prompts.py')\""
       ],
-      "commit_message": "feat(backend): stuff schema, glossary, table docs and coverage into the SQL prompt"
+      "commit_message": "feat(backend): assemble the SQL prompt inside the 3,000-token provider budget"
     },
     {
       "id": "PRM-6",
@@ -1930,9 +2193,10 @@
       "owner": "junior",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 5,
+      "wave": 23,
       "depends_on": [
-        "PRM-4"
+        "PRM-4",
+        "G-3"
       ],
       "files_owned": [
         "python_backend/agents/result_formatting.py",
@@ -1961,23 +2225,29 @@
       "owner": "lead",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 14,
+      "wave": 26,
       "depends_on": [
         "PRM-5",
-        "PRM-6"
+        "PRM-6",
+        "EVAL-9"
       ],
-      "files_owned": [],
+      "files_owned": [
+        "eval/results/ablation-glossary.jsonl",
+        "eval/results/ablation-glossary.json"
+      ],
       "steps": [
-        "Review PRM-2, PRM-3, PRM-4 and PRM-6 against the vocabulary section — a wrong denominator in the glossary is as damaging as a wrong flag in the schema, because the model copies it.",
-        "Run the eval with and without the stuffed glossary and record both numbers. If the glossary does not move accuracy, that is a finding worth ~2,400 tokens per question.",
-        "Confirm the token budget assertion is in CI and fails when breached."
+        "Review PRM-2, PRM-3, PRM-4, PRM-7 and PRM-6 against the vocabulary section - a wrong denominator in the glossary is as damaging as a wrong flag in the schema, because the model copies it.",
+        "Produce the two ablation runs with eval/run_predictions.py (EVAL-9) - glossary on and glossary off - into eval/results/ablation-glossary.jsonl, then score that file. THIS IS THE PROJECT'S FIRST MODEL-IN-THE-LOOP NUMBER: everything before it came from --mode gold, which executes gold SQL with no model. It therefore needs a chat key; if none exists yet the step is deferred with the gate explicitly left OPEN rather than passed on gold-SQL numbers.",
+        "Record both numbers. If the trimmed glossary does not move accuracy, that is a finding worth ~1,700 tokens per question - and the first thing to re-examine is PRM-7's trim list, which names exactly what was dropped.",
+        "Confirm ALL THREE token assertions are in CI and each fails when breached: the schema at <=1,200 tok (PRM-1), the stuffed block at <=1,700 tok (PRM-7) and the assembled prompt at <=6,000 tok (PRM-5)."
       ],
       "acceptance_criteria": [
-        "Both ablation numbers are recorded in `eval/results/`.",
-        "The prompt budget and schema token assertions are both enforced in CI.",
-        "No glossary denominator contradicts `semantics.py`."
+        "Both ablation numbers are recorded in eval/results/, each with its per-question token and call counts, OR the gate records that it is open pending a key.",
+        "The three token assertions are enforced in CI, each proven to fail when breached.",
+        "No glossary denominator contradicts semantics.py - including the entries PRM-7 dropped, which are still audited here even though they no longer reach the prompt."
       ],
       "verify_commands": [
+        "$PY eval/run_predictions.py --gold eval/gold --config glossary-off --out eval/results/ablation-glossary.jsonl",
         "$PY eval/run_eval.py --mode predictions --predictions eval/results/ablation-glossary.jsonl --gold eval/gold --out eval/results/ablation-glossary.json",
         "$PY -m pytest python_backend/tests -q"
       ],
@@ -1990,7 +2260,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 12,
+      "wave": 21,
       "depends_on": [
         "DB-3"
       ],
@@ -2025,9 +2295,10 @@
       "owner": "junior",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 13,
+      "wave": 27,
       "depends_on": [
-        "RET-1"
+        "RET-1",
+        "G-4"
       ],
       "files_owned": [
         "python_backend/agents/query_planner.py",
@@ -2056,7 +2327,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 12,
+      "wave": 21,
       "depends_on": [
         "DB-3"
       ],
@@ -2092,10 +2363,11 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 13,
+      "wave": 27,
       "depends_on": [
         "RET-1",
-        "RET-3"
+        "RET-3",
+        "G-4"
       ],
       "files_owned": [
         "python_backend/retrieval/hybrid.py",
@@ -2129,7 +2401,7 @@
       "owner": "junior",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 14,
+      "wave": 28,
       "depends_on": [
         "RET-4",
         "DB-2"
@@ -2139,20 +2411,27 @@
       ],
       "steps": [
         "Call the existing `index_store.build_index_cache()` entry point in the builder stage so the first request after a cold start does not rebuild the index on 0.1 CPU.",
-        "The cache is written under `INDEX_CACHE_DIR` (`/tmp/wicketwise-index` on Render, which is tmpfs and therefore counts against RAM) — copy the pre-warmed dump into the image and let the runtime load it rather than rebuild it.",
-        "Build-time embedding needs a key; if none is available at build time, make the step a no-op with a printed warning rather than a build failure, and record that the cold-start cost is then paid at runtime.",
-        "**Sequence after DB-2**, which owns this file."
+        "The cache is written under INDEX_CACHE_DIR (/tmp/wicketwise-index on Render, which is tmpfs and therefore counts against RAM) - copy the pre-warmed dump into the image and let the runtime load it rather than rebuild it.",
+        "PICK ONE CREDENTIAL PATH EXPLICITLY AND WRITE DOWN WHICH (DESIGN.md Operations names two, and the reason this task exists is that Render's `sync: false` runtime secrets are NOT supplied to the build): (a) bake the dump in CI - a workflow step with the embedding key as a CI secret runs `python -m python_backend.index_store` and publishes the dump as an artifact the Docker layer copies in, keeping the key out of the image and the build off the network; or (b) commit the dump, keyed by the existing fingerprint sha256(embedding class || model || dims || every doc id/text/metadata), so a stale dump is detected rather than silently served, at ~15 MB per corpus. A build step that assumes a key is present is the one option that is NOT available.",
+        "This overlaps 06's LLM-7, which ships the same prebuilt dump for the same reason from the other direction (index_store.py, Dockerfile, render.yaml). Do not implement it twice: if LLM-7 has landed, this task verifies the property and adds nothing; if it has not, this task is the Dockerfile half and LLM-7 keeps index_store.py. Whoever goes second says so in the commit body.",
+        "Without a key at build time the step is a no-op with exactly one printed warning, never a build failure, and the warning records that the cold-start cost is then paid at runtime - which, against a ~20/day embedding quota, is the defect 06 3 describes, not a slow start.",
+        "Sequence after DB-2, which owns this file."
       ],
       "acceptance_criteria": [
-        "A built image contains the index dump, or prints exactly one warning saying why not.",
-        "Container start does not embed anything when the dump is present.",
-        "The image size increase is ~15 MB and is recorded."
+        "A built image contains the index dump, or prints exactly one warning saying why not - asserted on the CI runner; locally the Dockerfile text is asserted instead and the image check is recorded as skipped.",
+        "Container start does not embed anything when the dump is present. Provable here without Docker: point INDEX_CACHE_DIR at a pre-warmed directory, boot the app with a fake embeddings client, and assert it is never called.",
+        "The chosen credential path is named in the Dockerfile comment AND in the commit body - (a) CI-baked or (b) committed dump.",
+        "The image size increase is ~15 MB and is recorded, or marked deferred to the first CI image build."
       ],
       "verify_commands": [
-        "docker build -f python_backend/Dockerfile -t wicketwise-api .",
-        "docker run --rm wicketwise-api ls -la /tmp/wicketwise-index 2>/dev/null || true"
+        "bash -c 'grep -n \"index_store\\|INDEX_CACHE_DIR\" python_backend/Dockerfile'",
+        "$PY -m pytest python_backend/tests -q",
+        "bash -c 'INDEX_CACHE_DIR=/tmp/wicketwise-spike/index $PY -m pytest python_backend/tests -q -k \"index or cache\" && echo prewarm-path-covered'"
       ],
-      "commit_message": "build(backend): pre-warm the retrieval index at image build"
+      "commit_message": "build(backend): pre-warm the retrieval index at image build",
+      "external_coordination": [
+        "06 LLM-7 owns python_backend/index_store.py, python_backend/Dockerfile and render.yaml for the same prebuilt-index change. Agree an order before either starts; the second one verifies rather than re-implements."
+      ]
     },
     {
       "id": "RET-6",
@@ -2161,7 +2440,7 @@
       "owner": "lead",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 14,
+      "wave": 28,
       "depends_on": [
         "RET-4"
       ],
@@ -2175,7 +2454,7 @@
       "steps": [
         "Delete `agents/dataset_selection.py` and `data/table_selection_examples.json` — **56 documents with `sql: null`, half the index**, which exist only to feed this stage.",
         "Remove `DatasetSelectionAgent` from `planner.py`, from the lifespan construction in `main.py` and from every test that builds it.",
-        "This deletes **one chat call and one embed call per question**, taking the per-question budget from 3–5 chat + 2 embed to 2 chat + 1 embed. Calls, not tokens, are the binding free-tier limit (LLM-7), and the stage spent two of them to save ~1,038 tokens against a whole schema that costs 981.",
+        "This deletes one chat call and one embed call per question, taking the per-question budget from 3-5 chat + 2 embed to 2 chat + 1 embed. RE-JUSTIFY IT ON THE ARITHMETIC THAT APPLIES NOW, in this order: (i) THE DECISIVE OBJECTION IS SILENT OMISSION - the stage dropped tables the question needed, and no token comparison ever outranked that (ADR-0006); (ii) since 2026-12-18 the binding chat limit is TOKENS (~8K/min, ~200K/day on Groq), and keeping the stage would leave sql_generation at ~8,660 tok, still over the minute's window even after PRM-7's trim; (iii) the binding retrieval limit is EMBEDDING REQUESTS (~20/day on the new Gemini project), so the embed call this deletes is one of about twenty in a day. The old form - 'calls are the binding free-tier limit (LLM-7)' - was overtaken by the provider decision and is no longer a reason. Record all three in the commit body: a reviewer who reads only 'one fewer call' is reading a void justification.",
         "Check the ordering precondition before deleting: RET-4's metadata pre-filter must already be supplying intent, or the only intent classifier in the system leaves with this file."
       ],
       "acceptance_criteria": [
@@ -2189,7 +2468,10 @@
         "$PY -m ruff check python_backend && $PY -m ruff format --check python_backend",
         "bash -c 'grep -rn \"DatasetSelection\\|table_selection\" python_backend --include=\"*.py\" --include=\"*.json\" && exit 1 || echo removed'"
       ],
-      "commit_message": "refactor(backend): delete the table-selection stage and its 56-document corpus"
+      "commit_message": "refactor(backend): delete the table-selection stage and its 56-document corpus",
+      "external_coordination": [
+        "06-llm-provider.md LLM-3 also edits python_backend/main.py (/health reports provider + model); whichever lands second rebases, and the /health change is made once, not twice"
+      ]
     },
     {
       "id": "EVAL-8",
@@ -2198,7 +2480,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 14,
+      "wave": 28,
       "depends_on": [
         "RET-4",
         "EVAL-7"
@@ -2230,7 +2512,7 @@
       "owner": "lead",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 15,
+      "wave": 29,
       "depends_on": [
         "RET-2",
         "RET-5",
@@ -2262,7 +2544,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 16,
+      "wave": 30,
       "depends_on": [
         "ETL-3",
         "DB-3",
@@ -2291,7 +2573,7 @@
       "verify_commands": [
         "$PY -m pytest python_backend/tests -q",
         "$PY -m ruff check python_backend && $PY -m ruff format --check python_backend",
-        "gh run list --limit 3"
+        "$GH run list --limit 3"
       ],
       "commit_message": "feat(backend): add the v2 corpus format, shard loader and execute-every-example gate"
     },
@@ -2302,7 +2584,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 17,
+      "wave": 31,
       "depends_on": [
         "COR-1"
       ],
@@ -2335,7 +2617,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 18,
+      "wave": 32,
       "depends_on": [
         "COR-1",
         "COR-2"
@@ -2368,7 +2650,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2392,7 +2674,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/batting-02.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five batting pairs to corpus v2"
+      "commit_message": "feat(backend): add five batting pairs to corpus v2 (batting-02)"
     },
     {
       "id": "COR-BAT-3",
@@ -2401,7 +2683,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2425,7 +2707,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/batting-03.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five batting pairs to corpus v2"
+      "commit_message": "feat(backend): add five batting pairs to corpus v2 (batting-03)"
     },
     {
       "id": "COR-BAT-4",
@@ -2434,7 +2716,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2458,7 +2740,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/batting-04.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five batting pairs to corpus v2"
+      "commit_message": "feat(backend): add five batting pairs to corpus v2 (batting-04)"
     },
     {
       "id": "COR-BAT-5",
@@ -2467,7 +2749,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2491,7 +2773,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/batting-05.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five batting pairs to corpus v2"
+      "commit_message": "feat(backend): add five batting pairs to corpus v2 (batting-05)"
     },
     {
       "id": "COR-BOW-1",
@@ -2500,7 +2782,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2524,7 +2806,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/bowling-01.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five bowling pairs to corpus v2"
+      "commit_message": "feat(backend): add five bowling pairs to corpus v2 (bowling-01)"
     },
     {
       "id": "COR-BOW-2",
@@ -2533,7 +2815,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2557,7 +2839,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/bowling-02.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five bowling pairs to corpus v2"
+      "commit_message": "feat(backend): add five bowling pairs to corpus v2 (bowling-02)"
     },
     {
       "id": "COR-BOW-3",
@@ -2566,7 +2848,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2590,7 +2872,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/bowling-03.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five bowling pairs to corpus v2"
+      "commit_message": "feat(backend): add five bowling pairs to corpus v2 (bowling-03)"
     },
     {
       "id": "COR-BOW-4",
@@ -2599,7 +2881,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2623,7 +2905,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/bowling-04.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five bowling pairs to corpus v2"
+      "commit_message": "feat(backend): add five bowling pairs to corpus v2 (bowling-04)"
     },
     {
       "id": "COR-BOW-5",
@@ -2632,7 +2914,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2656,7 +2938,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/bowling-05.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five bowling pairs to corpus v2"
+      "commit_message": "feat(backend): add five bowling pairs to corpus v2 (bowling-05)"
     },
     {
       "id": "COR-PHA-1",
@@ -2665,7 +2947,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2689,7 +2971,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/phase-01.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five phase/venue/season pairs to corpus v2"
+      "commit_message": "feat(backend): add five phase/venue/season pairs to corpus v2 (phase-01)"
     },
     {
       "id": "COR-PHA-2",
@@ -2698,7 +2980,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2722,7 +3004,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/phase-02.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five phase/venue/season pairs to corpus v2"
+      "commit_message": "feat(backend): add five phase/venue/season pairs to corpus v2 (phase-02)"
     },
     {
       "id": "COR-PHA-3",
@@ -2731,7 +3013,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2755,7 +3037,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/phase-03.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five phase/venue/season pairs to corpus v2"
+      "commit_message": "feat(backend): add five phase/venue/season pairs to corpus v2 (phase-03)"
     },
     {
       "id": "COR-PHA-4",
@@ -2764,7 +3046,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2788,7 +3070,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/phase-04.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five phase/venue/season pairs to corpus v2"
+      "commit_message": "feat(backend): add five phase/venue/season pairs to corpus v2 (phase-04)"
     },
     {
       "id": "COR-MAT-1",
@@ -2797,7 +3079,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2821,7 +3103,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/matchup-01.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five matchup pairs to corpus v2"
+      "commit_message": "feat(backend): add five matchup pairs to corpus v2 (matchup-01)"
     },
     {
       "id": "COR-MAT-2",
@@ -2830,7 +3112,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2854,7 +3136,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/matchup-02.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five matchup pairs to corpus v2"
+      "commit_message": "feat(backend): add five matchup pairs to corpus v2 (matchup-02)"
     },
     {
       "id": "COR-MAT-3",
@@ -2863,7 +3145,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2887,7 +3169,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/matchup-03.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five matchup pairs to corpus v2"
+      "commit_message": "feat(backend): add five matchup pairs to corpus v2 (matchup-03)"
     },
     {
       "id": "COR-RES-1",
@@ -2896,7 +3178,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2920,7 +3202,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/result-01.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five match/result pairs to corpus v2"
+      "commit_message": "feat(backend): add five match/result pairs to corpus v2 (result-01)"
     },
     {
       "id": "COR-RES-2",
@@ -2929,7 +3211,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2953,7 +3235,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/result-02.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five match/result pairs to corpus v2"
+      "commit_message": "feat(backend): add five match/result pairs to corpus v2 (result-02)"
     },
     {
       "id": "COR-RES-3",
@@ -2962,7 +3244,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -2986,7 +3268,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/result-03.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five match/result pairs to corpus v2"
+      "commit_message": "feat(backend): add five match/result pairs to corpus v2 (result-03)"
     },
     {
       "id": "COR-EDG-1",
@@ -2995,7 +3277,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -3019,7 +3301,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/edge-01.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five super-over & DLS pairs to corpus v2"
+      "commit_message": "feat(backend): add five super-over & DLS pairs to corpus v2 (edge-01)"
     },
     {
       "id": "COR-EDG-2",
@@ -3028,7 +3310,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -3052,7 +3334,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/edge-02.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five super-over & DLS pairs to corpus v2"
+      "commit_message": "feat(backend): add five super-over & DLS pairs to corpus v2 (edge-02)"
     },
     {
       "id": "COR-TOP-1",
@@ -3061,7 +3343,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -3085,7 +3367,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/topn-01.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five top-N, LIMIT and window pairs to corpus v2"
+      "commit_message": "feat(backend): add five top-N, LIMIT and window pairs to corpus v2 (topn-01)"
     },
     {
       "id": "COR-TOP-2",
@@ -3094,7 +3376,7 @@
       "owner": "junior",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 19,
+      "wave": 33,
       "depends_on": [
         "COR-3"
       ],
@@ -3118,7 +3400,7 @@
         "$PY -m pytest python_backend/tests/test_corpus.py -q",
         "$PY -I -c \"import json; d=json.load(open('python_backend/data/corpus/v2/topn-02.json')); assert len(d['examples'])==5; print(sorted(e['id'] for e in d['examples']))\""
       ],
-      "commit_message": "feat(backend): add five top-N, LIMIT and window pairs to corpus v2"
+      "commit_message": "feat(backend): add five top-N, LIMIT and window pairs to corpus v2 (topn-02)"
     },
     {
       "id": "COR-4",
@@ -3127,7 +3409,7 @@
       "owner": "lead",
       "size": "S",
       "estimate_minutes": 30,
-      "wave": 20,
+      "wave": 34,
       "depends_on": [
         "COR-3",
         "COR-BAT-2",
@@ -3182,7 +3464,7 @@
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 21,
+      "wave": 35,
       "depends_on": [
         "COR-4"
       ],
@@ -3201,7 +3483,7 @@
       ],
       "verify_commands": [
         "$PY -m pytest python_backend/tests -q",
-        "gh run list --limit 3",
+        "$GH run list --limit 3",
         "$PY -I -c \"import json,glob; n=sum(len(json.load(open(f))['examples']) for f in glob.glob('python_backend/data/corpus/v2/*.json')); print('pairs:', n)\""
       ],
       "commit_message": "chore: close milestone M6 (corpus v2)"
@@ -3209,33 +3491,36 @@
     {
       "id": "GATE-B",
       "milestone": "M7",
-      "title": "The eval gate: ≥85% at ≥70% coverage, ≤2% confidently wrong",
+      "title": "The eval gate: >=85% at >=70% coverage, confidently-wrong count with its 95% upper bound",
       "owner": "lead",
       "size": "M",
       "estimate_minutes": 60,
-      "wave": 22,
+      "wave": 36,
       "depends_on": [
         "G-6",
-        "EVAL-8"
+        "EVAL-8",
+        "EVAL-9"
       ],
       "files_owned": [
+        "eval/results/gate-b.jsonl",
         "eval/results/gate-b.json",
         "docs/etl/eval-report.md"
       ],
       "steps": [
-        "Run the full 80-question gold set end to end against the deployed configuration and score the three partitions separately.",
-        "The gate (nfr-1): **≥85% result-row exact match at ≥70% coverage with ≤2% confidently wrong**. P1 must not regress against `baseline-legacy.json`; P2 must reach ≥85% against its 0%-by-construction baseline; P3 must score an explicit 'not held' as correct.",
-        "Record the ablations beside the headline number: with and without the glossary, hybrid vs dense-only, k ∈ {2,4,6}, and the per-question call count for each.",
-        "Apply the stop trigger honestly (PROD-10): a plateau below 75% after six focused weeks stops further investment, and the finding is that semantics in the schema did not move accuracy — in which case DESIGN.md says the effort belongs in the corpus alone.",
+        "Run the full 80-question gold set end to end against the deployed configuration THROUGH eval/run_predictions.py (EVAL-9) - this is the first and only task in the plan that puts a model in the loop - then score the emitted .jsonl with `eval/run_eval.py --mode predictions` and report the three partitions separately. Everything before this point was --mode gold, which measures the data and the harness, not the product.",
+        "The gate (nfr-1): >=85% result-row exact match at >=70% coverage, with the confidently-wrong count reported as the observed count AND its exact 95% upper bound - never as a bare '<=2%' (04 T3: n=183 would be needed for a flawless run to certify 2%, n=277 to survive one error). P1 must not regress against baseline-legacy.json, which is a DATA-PARITY reference produced with no model in the loop, so a P1 delta is parity drift plus model error together and the report must say which it thinks it is. P2 must reach >=85% against its 0%-by-construction baseline; P3 must score an explicit 'not held' as correct.",
+        "Record the ablations beside the headline number: with and without the glossary, hybrid vs dense-only, k in {2,4,6}, and the per-question call count AND token count for each. Order them by information - glossary on/off and hybrid vs dense-only first, k last - and lean on EVAL-9's cache: the full matrix is ~2,304 chat calls (04 T11) and ~11 M tokens against a ~200K/day cap, i.e. weeks of quota if nothing is cached. Running the matrix once and pinning the configuration is the plan; a second full matrix needs a reason.",
+        "Apply the stop trigger honestly (PROD-10): a plateau below 75% after six focused weeks stops further investment, and the finding is that semantics in the schema did not move accuracy - in which case DESIGN.md says the effort belongs in the corpus alone. Note that at n=80 an observed 85% and the 75% trigger sit inside one confidence interval (04 T3), so the interval is published with the decision.",
         "Write the report with the before number, the after number and what changed between them. The 43% figure in the git history is not a before number."
       ],
       "acceptance_criteria": [
         "All three partitions scored and recorded with the database and gold-set hashes.",
-        "A pass or fail is stated plainly against each of the three thresholds.",
-        "The ablation table is complete.",
-        "If the gate fails, the report names which partition failed and the cheapest next test — not a plan to retry the same thing."
+        "A pass or fail is stated plainly against each threshold, and every rate carries its exact 95% interval.",
+        "The ablation table is complete, and each row records tokens as well as calls.",
+        "If the gate fails, the report names which partition failed and the cheapest next test - not a plan to retry the same thing."
       ],
       "verify_commands": [
+        "$PY eval/run_predictions.py --gold eval/gold --config gate-b --out eval/results/gate-b.jsonl",
         "$PY eval/run_eval.py --mode predictions --predictions eval/results/gate-b.jsonl --gold eval/gold --out eval/results/gate-b.json",
         "shasum -c eval/gold/MANIFEST.sha256",
         "cat docs/etl/eval-report.md"
@@ -3248,7 +3533,7 @@
       "id": "D-1",
       "title": "fr-7 — handedness and bowling type for the remaining 503 players",
       "blocked_on": "User decision: DESIGN.md §Open questions 1. The `cricketdata` CRAN snapshot (`player_meta`, 16,101 × 11, as at 2025-03-24, zero requests to ESPN) is the only no-scrape route, but the data is ESPN-derived and the package author declines to relicense it.",
-      "note": "Recommended for a personal/portfolio deployment with clear attribution (GPL-3, Hyndman et al., plus ESPNcricinfo as the metadata's origin, plus the snapshot date in provenance); a hand-curated CSV for the players actually queried if there is any commercial intent. Blocks fr-7 and nothing else."
+      "note": "Recommended for a personal/portfolio deployment with clear attribution (GPL-3, Hyndman et al., plus ESPNcricinfo as the metadata's origin, plus the snapshot date in provenance); a hand-curated CSV for the players actually queried if there is any commercial intent. Blocks fr-7 and nothing else. If the answer is yes, the first unit of work is SPK-1 (the gated pyreadr reader spike), not the join."
     },
     {
       "id": "D-2",
@@ -3276,17 +3561,29 @@
     },
     {
       "id": "D-6",
-      "title": "Gemini free-tier RPM",
-      "blocked_on": "The rate-limit page returns 403 to automated clients.",
-      "note": "If RPM turns out to be generous, the call-count argument weakens and keeping table selection would have been defensible — i.e. RET-6 is the task this unknown could reverse."
+      "title": "Measure Groq's real TPM and the real tokens per question",
+      "blocked_on": "A key. 06's LLM-6 is the task, on the first deploy. This replaces the old 'read Gemini's RPM/RPD' item, which the 2026-12-18 provider decision closed: Gemini is embeddings + fallback at ~20 requests/day and is no longer the chat budget.",
+      "note": "Both Groq numbers - ~8K tokens/min and ~200K tokens/day - are vendor-doc figures, never measured. If the measured TPM is materially above ~8,000, PRM-7's trim can be relaxed and PRM-5's ceiling raised; if it is below, the stuffed block shrinks again and RAG_K drops. Either way the task that moves is PRM-7, not RET-6: deleting table selection rests on silent table omission and on the ~20/day embedding quota, neither of which a TPM measurement touches."
+    },
+    {
+      "id": "D-7",
+      "title": "NFR-8's /health ping on page load",
+      "blocked_on": "Owned by neither plan. 05 owns src/ and its FE-UX-5 ships staged cold-start copy without prefetching /health; this plan touches src/ only in DB-6.",
+      "note": "nfr/NFR-8 and DESIGN.md Operations both require the frontend to ping /health on page load so the ~1-minute Render wake overlaps page render. It is a few lines in 05's shell work; this document can only record that nobody owns it. Raise it with 05's owner before M3's deploy, since that is when the cold start first becomes user-visible."
+    },
+    {
+      "id": "D-8",
+      "title": "A repository-root data/NOTICE.md attribution carrier",
+      "blocked_on": "Owner preference. 02 9's grep lists data/NOTICE.md among the carriers, but no task creates it.",
+      "note": "The ODC-By obligation is already met by README.md (DOC-4), data/raw/cricsheet/README.md, the artifact-side licence text (DB-1) and the UI notice (DB-6). A root NOTICE.md is a convenience, not a requirement - decide whether 02 9's grep should keep listing a file no task owns."
     }
   ],
   "effort_rollup": {
-    "tasks": 86,
-    "s_tasks": 22,
-    "m_tasks": 64,
-    "agent_minutes_total": 4500,
-    "agent_minutes_lead": 1710,
+    "tasks": 90,
+    "s_tasks": 23,
+    "m_tasks": 67,
+    "agent_minutes_total": 4710,
+    "agent_minutes_lead": 1920,
     "agent_minutes_junior": 2790,
     "caveat": "Agent minutes are execution time, not schedule. DATA-5's 6-10 week range stands: the corpus authoring in M6 and the attribute port in ETL-9 carry human review that no agent-minute figure captures, and COR-3 measures the per-pair cost before the remaining 23 authoring tasks start."
   }

@@ -5,7 +5,7 @@ implemented, and no tracked file changed. This is the contract the rest of the p
 against: three lists (functional, non-functional, out-of-scope) and the arithmetic that turns every
 "it fits" into a number.
 
-Branch: `refactor/coding-practices` · `HEAD` `f977f470aae318a513ae510196d5bfda823429ca` ·
+Branch: `refactor/coding-practices` · `HEAD` `26d71ab4f002d91a56ae0a94733d021c8c003f45` ·
 Companion documents: the recommended design is `docs/design/data-and-rag/DESIGN.md` (stay consistent
 with it — where this document computes something new, it says so); vision and OKRs are
 `docs/planning/00-vision.md`; the product case is `docs/product-analysis.md`.
@@ -34,11 +34,21 @@ whole latency argument — see §9.
 > A single-user-at-a-time web app that answers natural-language questions about every IPL delivery
 > from 2008-04-18 to 2026-05-31 by generating SQL against a read-only SQLite file, where the answer
 > is either **arithmetically correct and re-derivable** or an **explicit refusal**, running inside
-> free tiers that cap memory at 512 MB and LLM calls at an unverified daily number.
+> free tiers that cap memory at 512 MB and the chat provider at **~8,000 tokens per minute and
+> ~200,000 tokens per day**.
 
 Two clauses in that sentence are the whole design. *"Arithmetically correct"* rules out approximate
-retrieval over facts. *"An unverified daily number"* makes **LLM call count**, not latency and not
-storage, the resource the architecture is optimised against.
+retrieval over facts. The token cap makes **tokens per minute and per day**, not latency, not storage
+and **not call count**, the resource the architecture is optimised against.
+
+> **This sentence was rewritten on 2026-12-18 and the change is not cosmetic.** Until the provider
+> decision (ADR-0013, `docs/planning/06-llm-provider.md`) this document said *"an unverified daily
+> number"* and concluded that **calls**, not tokens, were binding — a conclusion that shaped nfr-4,
+> PRM-5's CI ceiling, the justification for deleting table selection, and the ranking in §6.9. Groq is
+> now primary for chat and is **token-bound**; Gemini drops to embeddings plus fallback at **~20
+> requests/day per model per Cloud project**. §6.5, §6.6, §6.8 and §6.9 below are re-derived against
+> those limits, and the former unknown #1 ("read Gemini's RPM/RPD") is **closed by decision**, not by
+> measurement. What replaces it is sharper: none of the Groq numbers has ever been measured either.
 
 ---
 
@@ -55,12 +65,21 @@ written down rather than left silent.
 | **Read:write ratio** | **100:0.** The serving system has no write path at all; every write is build-time and off the serving box | `DESIGN.md` §Capacity (DATA-2) |
 | **Latency / availability target** | One statement must finish inside `sql_timeout_ms=2000`; one request's model calls inside `request_budget_s=55.0`. Availability target: **none stated**, and the host sleeps after 15 minutes idle, so a ~1 minute cold wake is accepted | **[R]** `config.py:139`, `config.py:130`; **[V]** Render free |
 | **Freshness / loss tolerance** | Upstream publishes roughly **1–2 times a year** with **no SLA**; staleness of weeks is acceptable; data loss is impossible because the database is a rebuildable derived artifact | `DESIGN.md` §Operations |
-| **Peak factor** | **10×** on aggregate QPS **[A]**. But see §6.9 — aggregate peak is not the risk; a *single question's burst* against a per-minute rate limit is |
+| **Peak factor** | **10×** on aggregate QPS. But see §6.9 — aggregate peak is not the risk; a *single question's burst* against a per-minute **token** limit is: one question plus one repair is ~8,000 tokens, which is Groq's entire minute | **[A]** for the 10×; **[C]** for the burst, from `06` §2's published TPM |
 
-**The scale number deserves one sentence of defence.** 300 questions/day is low enough that every
-concurrency, bandwidth and QPS question answers itself (§7), which is exactly why this document
-spends its length on **memory, call count and token count** instead. A capacity plan that sized
-request throughput here would be computing numbers that cannot change a decision.
+**The scale number deserves one sentence of defence, and now a warning.** 300 questions/day is low
+enough that every concurrency, bandwidth and QPS question answers itself (§7), which is exactly why
+this document spends its length on **memory and tokens** instead. A capacity plan that sized request
+throughput here would be computing numbers that cannot change a decision.
+
+**The warning: 300 questions/day is a statement of demand, and the free tier supplies about 20.** At
+the target prompt size (§6.6) one question costs ~9,700 tokens end to end, so Groq's ~200,000 tokens/day
+buys **~20 questions/day — roughly 3 DAU at 6 questions each** **[C]**. Everything downstream of that
+number has to be read as *"if the traffic existed"*; what actually exists is a single-user demo with a
+published ceiling. This is not a reason to re-size the architecture — the architecture is sized by
+memory and by correctness — but it **is** the reason nfr-4b exists, the reason the stuffed context is
+trimmed (PRM-7), and the reason the demo needs a visible "busy, try again in a minute" rather than a
+502.
 
 ---
 
@@ -99,14 +118,16 @@ number is a wish; a number without a measurement method is a different kind of w
 
 | id | Axis | Target | Measured by | Current standing |
 |---|---|---|---|---|
-| **nfr-1** | **accuracy** | **≥85% result-row exact match at ≥70% coverage, ≤2% confidently wrong**, on a frozen **80-question** gold set with gold SQL *and* gold result rows | Eval in CI; scored by **result rows**, not SQL string similarity | **Unmeasurable today.** The published 43% rests on a 10-case file no `.py` reads **[M-prior]** |
+| **nfr-1** | **accuracy** | **≥85% result-row exact match at ≥70% coverage**, on a frozen **80-question** gold set with gold SQL *and* gold result rows, with the confidently-wrong count published as **the observed count plus its exact 95% upper bound** — *not* as a bare ≤2%, which n=80 cannot certify (04 §T3 option (a): a flawless run bounds it at 4.51%; n=183 is the smallest set on which a flawless run certifies 2%, n=277 to survive one error) | Eval in CI; scored by **result rows**, not SQL string similarity; every rate printed with its Clopper-Pearson interval (EVAL-1) | **Unmeasurable today.** The published 43% rests on a 10-case file no `.py` reads **[M-prior]**. Note also that an observed 85% at n=80 has a 95% interval of [75.3%, 92.0%], which *contains* PROD-10's own 75% stop trigger — so the interval is published with the decision, not after it |
 | **nfr-2** | **latency** | Every query shape the corpus teaches completes inside **`sql_timeout_ms=2000`** on 0.1 CPU (10× **[A]**) | Hot-shape timings in CI | **1.13× margin today** — 176.9 ms local ⇒ ≈1,769 ms at 10× **[M]**. Negative at Cricsheet scale |
 | **nfr-3** | **memory** | Steady-state RSS **≤330 MB of 512 MB**, including the vector index and its tmpfs dump — which is charged **twice** during `load()` | RSS probe at boot and after first query | Projected **189–310 MB** **[C]** → **20 MB of slack (6%)** against the target in the worst case. See §6.4 |
-| **nfr-4** | **calls** | **No more LLM calls per question than today. A design that adds a call must delete one** | Call counter per endpoint in the eval harness | Satisfied by construction: 3–5 chat + 2 embed → **2 chat + 1 embed** **[M]** |
+| **nfr-4** | **calls** | **No more LLM calls per question than today. A design that adds a call must delete one** | Call counter per endpoint in the eval harness (EVAL-9) | Satisfied by construction: 3–5 chat + 2 embed → **2 chat + 1 embed** **[M]**. No longer the *binding* constraint — at 300 q/day × 2 chat = 600 calls against Groq's ~1,000 requests/day, calls have ~40% headroom while tokens are 15× short **[C]** |
+| **nfr-4b** | **tokens/minute** | `sql_generation` **≤6,000 tok** so it plus one ~2,000-tok repair stays inside Groq's **~8,000 TPM** on `openai/gpt-oss-120b`; prose runs on the separate ~70K TPM bucket (`llama-3.1-8b-instant`). **A TPM 429 degrades to a friendly retry, never a 502** | CI token-budget assertions: PRM-1 (schema ≤1,200), PRM-7 (stuffed block ≤1,700), PRM-5 (assembled ≤6,000), EVAL-9 (per question ≤~9,700) | **Not met by the current design on paper.** The untrimmed prompt is 9,738–10,938 tok **[C]** — more than one minute's entire allowance for a single call. PRM-7's trim is what brings it inside |
+| **nfr-4c** | **embedding quota** | **≤1 `embed_query` per cold question** against the new Gemini project's **~20 requests/day/model**, and retrieval **must answer with the lexical leg alone** when that quota or the endpoint is gone | Embed counter in EVAL-9; the lexical-only degradation path asserted by a test (RET-3/RET-4) | **Structurally short by 15×** at 300 q/day **[C]**. The design's answer is not more quota, it is that the dense leg is best-effort and the lexical leg is the floor — see §6.5 |
 | **nfr-5** | **reproducibility** | Identical **row counts and per-table checksums over sorted rows**. File bytes explicitly **not** promised | Manifest diff in CI | Not implemented; there is **no CI at all** **[M]** |
 | **nfr-6** | **build memory** | ETL peak RSS **≤50 MB**, and never inside the web process | `resource.getrusage` in the ETL gate | Projected **36 MB** streaming vs **485 MB** materialised **[M-prior]** |
 | **nfr-7** | **integrity** | The SQL guard's authorizer allowlist is **not widened**; no retrieval structure lives in the database the generated SQL reads | Authorizer test; FTS5 lives in a separate file behind a separate connection | Holds — and is the reason FTS5 is not added to the main file |
-| **NFR-8** | **cold start** | A woken instance must not *also* have to embed: the index is pre-warmed at image build and the frontend pings `/health` on page load | Boot-to-first-answer timing with a cold container | ~**1 minute** container wake is accepted **[V]**; the embedding stall on top of it is not |
+| **NFR-8** | **cold start** | A woken instance must not *also* have to embed: the index dump is **shipped with the image** (not merely written to `/tmp`) and the frontend pings `/health` on page load | Boot-to-first-answer timing with a cold container; a test asserting the embeddings client is never called when a dump is present | ~**1 minute** container wake is accepted **[V]**; the embedding stall on top of it is not — and at ~20 embedding requests/day it is a *quota* failure, not just a slow start (§6.5). **Two gaps, both named:** the build-time credential path is unresolved (RET-5 picks one; `06` LLM-7 is the same change from the other side), and **the `/health` ping is owned by neither plan** (03 §10, D-7) |
 | **NFR-9** | **cost** | **$0/month**, and **no credit card** anywhere in the stack | Any host requiring a card is disqualified | Binds the host choice — see the conflict in §6.8 |
 | **NFR-10** | **licence compliance** | Attribution and licence text ship with the artifact; any SLA is worded as **pipeline fidelity, never factual accuracy** | File presence check; wording review | Two obligations, not one — ODC-By §4.2 *and* §4.3 **[M]** |
 
@@ -255,24 +276,46 @@ not need a load test, and no amount of traffic growth changes the answer. That i
 and it is worth not forgetting, because it means the memory risk is a *deployment* risk, not a
 *scaling* risk.
 
-### 6.5 Embedding calls and time
+### 6.5 Embedding calls — the quota that does not fit, and what the design does about it
 
-| Quantity | Value | Mark |
-|---|---:|---|
-| Build: 720 vectors at batch size 100 | **8 HTTP requests**, ~1–2 s wall | **[C]** from **[M-prior]** (111 docs = 2 requests) |
-| When the build runs | **At image build**, never at wake | design — **NFR-8** |
-| Per-request `embed_query` | **1 round trip per `/query`** (today 2; `/h2h` today 4) | **[M]** |
-| Embed calls/day at 300 questions | **300** target vs **600** today | **[C]** |
-| Cache invalidation | `sha256(embedding class ‖ model id ‖ dims ‖ every doc id/text/metadata)`, **split per corpus** so one glossary line does not re-embed the pairs | design |
-| LRU hit effect | Removes the whole round trip for repeat/near-repeat questions — the common case in a demo | **[A]** |
+The provider decision moved embeddings onto a **new Gemini key in a new Cloud project, capped at ~20
+requests/day per model per project [V]**. Groq has no embedding endpoint, so there is no second source.
+Every number in this subsection was re-derived against 20/day, and the conclusion changed.
 
-**Build cost is a non-issue and should stop being discussed as one.** Eight HTTP requests, once, at
-image build. The cost that matters is the **per-request round trip**, which is why the plan deletes
-one of the two (`table_selection`'s) rather than optimising the index.
+| Quantity | Value | Against a ~20/day quota | Mark |
+|---|---:|---|---|
+| Per-request `embed_query` | **1 round trip per cold `/query`** (today 2; `/h2h` today 4) | 1 question = 5% of the day | **[M]** |
+| Embed requests/day at 300 questions | **300** target (600 today) | **15× over quota** | **[C]** |
+| Questions/day the dense leg can serve | **~20 distinct cold questions** | this *is* the ceiling | **[C]** |
+| 512-entry `embed_query` LRU | removes the round trip for repeats | closes the gap **only for repeats** — a demo's common case, but not a capacity argument | **[A]** |
+| Index build: 720 vectors at batch size 100 | **8 HTTP requests**, ~1–2 s wall | **40% of a day's quota per build** | **[C]** from **[M-prior]** (111 docs = 2 requests) |
+| When the build runs | at image build **if a credential reaches the build**, otherwise **on every cold start** | `INDEX_CACHE_DIR` is `/tmp` (tmpfs) and the instance sleeps after 15 min, so "once per deploy" is false | **[R]** `render.yaml`, **NFR-8** |
+| Cache invalidation | `sha256(embedding class ‖ model id ‖ dims ‖ every doc id/text/metadata)`, **split per corpus** so one glossary line does not re-embed the pairs | a fingerprint miss costs a full rebuild | design |
 
-### 6.6 LLM calls and tokens per question
+**Three consequences, and the first one reverses an earlier claim in this document.**
 
-**Calls — the binding resource.**
+1. **Build cost is *not* a non-issue.** An earlier draft said so. At 8 requests it is 40% of a day's
+   embedding quota per build, Render redeploys on every push matching `buildFilter` (04 §T10), and
+   because the dump lives in tmpfs on an instance that sleeps every 15 minutes, the rebuild recurs **per
+   cold start** rather than per deploy. A handful of wakes exhausts the day. That is why shipping a
+   prebuilt dump (RET-5 here, LLM-7 in `06`) is **mandatory**, not an optimisation — and why an
+   embeddings 429 inside `build_planners()` currently 500s every analysis endpoint instead of degrading.
+2. **The dense leg cannot be on the critical path.** At 300 questions/day against 20 requests/day the
+   arithmetic does not close by tuning; it closes by design. DESIGN.md §3 makes the **lexical/FTS5 leg
+   the floor and the dense leg best-effort**: on a 429, timeout or outage, retrieval runs the lexical leg
+   alone, RRF fuses one leg, and the answer is returned flagged `retrieval=lexical-only`, never failed.
+   That is survivable precisely because the *discriminating* tokens here are exact and rare
+   (`death overs`, `2016`, `at Chinnaswamy`) — the lexical leg's strength. What is lost is the paraphrase
+   recall the dense leg was added for, which is exactly what the hybrid-vs-dense-only ablation measures.
+3. **The two routes that would actually close the gap are both out of this area** and neither is
+   adopted here: move the dense leg to a provider with a free embedding endpoint (Cloudflare Workers AI
+   `bge-m3` is already in the provider research), or pre-embed a fixed bank of canonical queries at build
+   time and lexically nearest-match typed questions against it. Recorded so the next person does not
+   rediscover them as if they were new.
+
+### 6.6 Tokens per question — the binding resource
+
+**Calls, for completeness. They are no longer what binds.**
 
 | Endpoint | Chat calls today | Embed today | Chat target | Embed target | Mark |
 |---|---:|---:|---:|---:|---|
@@ -282,6 +325,9 @@ one of the two (`table_selection`'s) rather than optimising the index.
 | `/h2h` | **5–9** | **4** | **3** | **2** | **[M-prior]** → **[C]** |
 
 At 300 questions/day: **900–1,500 chat + 600 embed calls/day today → 600 chat + 300 embed** **[C]**.
+Against Groq's **~1,000 requests/day** that is ~60% utilisation — *not* the limit. Against Gemini's
+**~20 embedding requests/day** the 300 embeds are 15× over, which §6.5 answers. The call count still
+matters, but as a latency and quota-hygiene number, not as the ceiling.
 
 **Tokens.**
 
@@ -289,20 +335,37 @@ At 300 questions/day: **900–1,500 chat + 600 embed calls/day today → 600 cha
 |---|---:|---:|---|
 | Whole-schema render (14 tables) | — | **981 tok** | **[M]** |
 | Today's 5-table selection, for comparison | **983 tok** | — | **[M]** — *the whole schema is cheaper than selecting part of it* |
-| `sql_generation` | **4,336 tok** @ k=4 | **8,500–9,700 tok** | **[M]** / design |
+| `sql_generation` | **4,336 tok** @ k=4 | **≤6,000 tok** (untrimmed it is 8,500–9,700) | **[M]** / design — the trim is PRM-7 |
 | …marginal cost per extra few-shot example | ~**+770 tok** | — | **[M-prior]** |
 | …entire corpus stuffed instead of retrieved | 23,473 tok (55 docs) → **~81,000 tok** (180 docs) | — | **[M-prior]** / design |
 | `result_formatting` @ 500 rows | **10,778 tok** | — | **[M-prior]** |
 | `result_formatting` @ `prompt_max_rows=50` | — | **~1,238 tok** (178 fixed + 1,060 rows) | **[C]** |
-| **Input tokens per `/query`** | ~5,574 **plus a table-selection call** | **9,738–10,938** | **[C]** |
+| **Input tokens per `/query`, untrimmed** | ~5,574 **plus a table-selection call** | **9,738–10,938** | **[C]** |
+| **Input tokens per `/query`, trimmed to budget** | — | **~5,800–6,000** | **[C]** — PRM-5's CI ceiling |
 | Output tokens per `/query` | ~550 | ~550 | **[A]** |
-| **Tokens/day** at 300 questions | — | **~3.4 M** | **[C]** |
-| **Tokens/month** | — | **~103 M** | **[C]** |
+| **Total tokens per question, end to end** | — | **~9,700** (≤6,000 SQL + ≤2,000 repair + ~1,100 prose + ~550 completion) | **[C]** |
+| **Questions/day inside ~200K tokens** | — | **~20** | **[C]** |
+| **Questions/minute inside ~8K tokens** | — | **<1** — one question with a repair *is* the minute | **[C]** |
+| **Tokens/day** at the *assumed* 300 questions | — | **~2.9 M, i.e. 14.5× the daily cap** | **[C]** |
 
-The design **doubles input tokens while halving calls**, and that is the trade it is making on
-purpose: tokens are not metered against anything that binds here, calls are. Every added token is
-schema truth, a metric denominator or a coverage caveat — which beats a 5th and 6th exemplar at ~770
-tok each.
+**The trade this design was making has been inverted by the provider decision, and the document now
+says so.** An earlier draft read: *"the design doubles input tokens while halving calls … tokens are
+not metered against anything that binds here, calls are."* That is false since 2026-12-18. Tokens are
+metered twice — **per minute and per day** — and calls have headroom. Three things follow:
+
+1. **The prompt must shrink, and the shrink is a retreat from "stuff everything".** Schema (981) + k=4
+   pairs (3,088) + system/entity/question (~250) is already ~4,320 of the ~6,000 available, which leaves
+   **~1,700 tok for glossary + table docs + coverage against the ~5,340 those three files hold**
+   (~2,400 + ~1,540 + ~1,400 — the trim is PRM-7). Every added token is still schema truth, a metric
+   denominator or a coverage caveat; the change is that so is every token that has to be removed to make
+   room for it.
+2. **Prose moves to the second model.** `result_formatting` runs on `llama-3.1-8b-instant`, whose ~70K
+   TPM is a **separate bucket**, so formatting never competes with SQL generation. Quality is given up
+   on prose, which is the cheapest place to give it up.
+3. **`RAG_K` and `PROMPT_MAX_ROWS` are capacity settings now, not quality knobs.** At ~770 tok per extra
+   exemplar, raising `RAG_K` from 4 to 6 costs ~1,540 tok — a quarter of `sql_generation`'s whole
+   allowance, which takes the day from ~20 questions to ~17 **[C]** and pushes the prompt back over the
+   per-minute window once a repair is counted.
 
 **The `prompt_max_rows=50` finding is worth stating plainly** **[C]**: because the formatter prompt
 is ~90% result rows, the knob that controls formatting cost is `prompt_max_rows`, not prompt wording.
@@ -322,7 +385,7 @@ that true, and neither should be raised without recomputing this line.
 | SQL view instead of a rollup | 116.9 ms **[M]** | ~1,169 ms | 1.71× **[C]** — *a view costs 0 bytes and 0 speed* |
 | Corpus's most-retrieved shape, shipped DB | 176.9 ms **[M]** | ~1,769 ms | **1.13×** **[C]** — today's actual margin |
 | Candidate A's hot shape | 458–491 ms **[M]** | ~4.6–4.9 s | **0.41× — the watchdog kills it** **[C]** |
-| Gemini chat round trips, 2 × | — | seconds | `llm_timeout_s=30.0`, `request_budget_s=55.0` **[R]** |
+| Groq chat round trips, 2 × (SQL + prose; repair makes it 3) | — | seconds | `llm_timeout_s=30.0`, `request_budget_s=55.0` **[R]**. A TPM 429 adds a *user-visible* wait of up to a minute, which is a product state ("busy — try again in a minute"), not a latency line |
 | Container cold wake | — | **~60 s** **[V]** | Mitigated by a `/health` ping on page load |
 
 **Read that table for its ratios, not its decimals.** The architecture-deciding fact is that the
@@ -336,38 +399,45 @@ SQL — so **SQL latency is a watchdog-compliance question, not a user-experienc
 
 | Limit | Allowance | Projected use | Utilisation |
 |---|---:|---:|---|
-| Memory | 512 MB | **189–310 MB** | **37–61%** **[C]** — the binding one |
+| Memory | 512 MB | **189–310 MB** | **37–61%** **[C]** — the binding *Render* limit, and the only one that can stop the service booting. Across the whole stack it is **no longer the first limit reached**: the chat token budget is (§6.9) |
 | CPU | 0.1 share | assumed 10× penalty | **[?]** never measured on Render |
 | Bandwidth | 5 GB/mo | 300 q/day × 5 KB × 30 = **45 MB** | **0.9%** **[C]** |
 | Instance hours | 750/mo/workspace | 730 h if always-on; ~300 h at 10 h/day awake | **40%** **[C]** — and **one service only** |
 | Build minutes | 500/mo | minutes per build | tens of builds/mo **[C]** |
 
-**Gemini free tier (LLM) [?].** **The exact RPM/RPD is not established** — the rate-limit page
-returns **403 to automated clients**, so no number could be fetched. What is confirmed: a free tier
-exists, `gemini-4-hydrogen` is on it, and the Flex/Priority inference tiers are paid-only. Since this
-is the resource the whole architecture is optimised against, it is presented as a **sensitivity
-table** rather than a figure **[C]**:
+**LLM free tiers, as decided on 2026-12-18 [V, vendor docs — none of it measured].** The earlier
+sensitivity table over *"if Gemini's chat RPD is 50 / 100 / 250 / 1,000 / 1,500"* is **deleted, not
+updated**: Gemini is no longer the chat provider, so the table was sensitivity analysis over a quantity
+that no longer appears in the design.
 
-| If chat RPD is… | Questions/day today (3–5 calls) | Questions/day at target (2 calls) | Implied DAU @ 6 q/day |
-|---:|---:|---:|---:|
-| 50 | 10–16 | **25** | 4 |
-| 100 | 20–33 | **50** | 8 |
-| 250 | 50–83 | **125** | 21 |
-| 1,000 | 200–333 | **500** | 83 |
-| 1,500 | 300–500 | **750** | 125 |
+| Role | Provider / model | Published free limit | What it buys here |
+|---|---|---|---|
+| text-to-SQL, repair | **Groq** `openai/gpt-oss-120b` | **~8K tokens/min · ~200K tokens/day** · ~30 RPM · ~1,000 req/day | **~20 questions/day; <1 question/minute** **[C]** |
+| prose / what-if | **Groq** `llama-3.1-8b-instant` | **~70K tokens/min**, separate bucket · **~250 req/day** | formatting never competes with SQL generation. Its ~250 requests/day comfortably covers the ~20 questions the SQL stage can feed, so the request cap is **not** binding — but it would be at the assumed 300 q/day, which is worth knowing before anyone treats the 8B model as spare capacity |
+| embeddings | **Gemini** `gemini-embedding-001` (new key, new project) | **~20 requests/day/model/project** | ~20 cold questions/day on the dense leg; §6.5 |
+| fallback chat on 429 | **Gemini** `gemini-3.5-flash` | ~20 requests/day | a safety net for ~20 answers, **not capacity** |
 
-**The sharper form of this risk is per-minute, not per-day** **[C]**. Rate limits on free tiers are
-usually RPM, and one question is a *burst*:
+**The sharper form of the risk is per-minute, and it is now about tokens rather than calls** **[C]**:
 
-| Endpoint | Calls today | % of an RPM-10 budget, from **one question** | At target |
-|---|---:|---:|---:|
-| `/query` | 3–5 | 50% | 20% |
-| `/summary`, `/what-if` | 4–6 | 60% | 30% |
-| **`/h2h`** | **5–9** | **90%** | **30%** |
+| Burst, one question | Tokens | % of Groq's ~8K-token minute |
+|---|---:|---:|
+| `sql_generation` at the untrimmed 9,738–10,938 | 9,738–10,938 | **122–137% — cannot be served at all** |
+| `sql_generation` trimmed to budget | ~6,000 | 75% |
+| …plus one repair attempt | ~8,000 | **100% — the whole minute** |
+| …plus prose (separate 70K bucket) | ~1,100 | 1.6% of *that* bucket |
 
-A single `/h2h` question can consume **90% of a one-minute budget by itself** if RPM is 10. That is
-the concrete content of **nfr-4** — "a design that adds a call must delete one" is not an aesthetic
-rule, it is the difference between a demo that works and one that 429s on its second click.
+So a single question with one repair consumes **an entire minute's token allowance**, and
+`MAX_CONCURRENT_PIPELINES=2` in `render.yaml` **[R]** permits a second question to start inside that
+minute — which will 429. DB-4 lowers it to 1 or replaces it with a token-aware gate. That is the
+concrete content of **nfr-4b**: it is not an aesthetic rule, it is the difference between a demo that
+answers and one that 429s on its second click, and the mitigation is a friendly *"busy — try again in
+a minute"*, never a 502.
+
+**None of these six numbers has been measured.** They are vendor-doc figures carried from
+`docs/research/free-llm-providers-2026-12.md`; `06`'s **LLM-6** replaces them with real ones on the first
+deploy, and EVAL-9 records tokens per question from the first key-gated run. The former unknown #1 —
+*"read Gemini's RPM/RPD by hand"* — is **closed by decision**: that number no longer governs anything,
+and the measurement that replaces it is Groq's real TPM (§8).
 
 **Vercel Hobby (frontend) [V].** 2 GB / 1 vCPU fluid functions, 300 s max duration.
 
@@ -406,8 +476,11 @@ Ceilings, expressed as the DAU at which each limit is reached, 6 questions/day e
 
 | Limit | Ceiling | Rank |
 |---|---:|---|
-| **Gemini free-tier chat RPD** (if 250) | **~21 DAU** | **1 — binding, and [?] unverified** |
-| **Vercel Hobby provisioned memory** @ 2 GB × 55 s | **~65 DAU** | **2** |
+| **Groq tokens/day** (~200K ÷ ~9,700 per question) | **~20 questions/day ⇒ ~3 DAU** | **1 — binding, by an order of magnitude** |
+| **Groq tokens/minute** (~8K) | **<1 question/minute** — a burst limit, not a DAU limit, and the one a visitor actually hits | **2 — binding on every second click** |
+| **Gemini embedding requests/day** (~20) | **~20 cold questions/day** on the dense leg ⇒ ~3 DAU | **3 — binding, but *degradable*:** the lexical floor answers without it (nfr-4c) |
+| Groq requests/day (~1,000) | ~500 questions/day ⇒ ~83 DAU | 4 — ~40% headroom at the assumed load; **not** the limit |
+| **Vercel Hobby provisioned memory** @ 2 GB × 55 s | **~65 DAU** | 5 — the first *non-LLM* limit |
 | …@ 2 GB × 30 s | ~120 DAU | |
 | …@ 2 GB × 10 s | ~360 DAU | |
 | Render memory | **not a function of DAU** — fixed cost, verified once at boot | — |
@@ -415,10 +488,19 @@ Ceilings, expressed as the DAU at which each limit is reached, 6 questions/day e
 | Render bandwidth (5 GB/mo) | 1,000,000 answers/mo at 5 KB | not reachable |
 | SQLite throughput (~1,000 QPS) | **28,800× headroom** at 0.035 peak QPS | not reachable |
 
-**The ordering is the point.** The two limits that bind are both **external and per-call**, and the
-one everybody instinctively worries about — the 512 MB box — is a fixed cost that does not move with
-traffic. Which means: spend the engineering on **call count** (nfr-4) and on an **RSS probe at boot**
-(nfr-3), and spend none of it on throughput.
+**The ordering is the point, and it changed on 2026-12-18.** The top three limits are now all
+**token- or quota-shaped**, they bind at **~3 DAU** rather than ~21, and the gap between the top limit
+(~20 questions/day) and the next non-LLM one (~65 DAU ≈ 390 questions/day) is a factor of **20**. Three
+consequences for where the engineering goes:
+
+- Spend it on **prompt size** (nfr-4b: PRM-7's trim, PRM-5's ceiling, `RAG_K`, `PROMPT_MAX_ROWS`), which
+  is the only lever that moves the binding limit at all.
+- Spend it on **graceful degradation** — a TPM 429 rendered as "busy, try again in a minute", an
+  embedding 429 that falls back to the lexical leg instead of 500-ing the endpoint (nfr-4c, `06` LLM-3).
+  On a free tier, *hitting* the limit is the normal case, not the exception.
+- Spend none of it on throughput, and none on call count for its own sake. Also: **publish the ceiling.**
+  A demo that says "about 20 questions a day on free tiers" is credible; one that 429s silently at
+  question 21 is not.
 
 ---
 
@@ -442,18 +524,21 @@ decisions:
 
 | # | Unknown | What it would change | Cost to close |
 |---|---|---|---|
-| 1 | **Gemini free-tier RPM/RPD** **[?]** — the page 403s automated clients | *Everything about nfr-4.* If RPM is generous, deleting table selection is optional; if RPM is 10, `/h2h` needs restructuring before launch | **Minutes**, in a browser, by a human reading AI Studio. **The cheapest high-value measurement in the entire plan and it is still open** |
+| 1 | ~~Gemini free-tier RPM/RPD~~ — **closed by decision, 2026-12-18.** Gemini is embeddings + fallback at ~20 requests/day/model/project; it is no longer the chat budget, so its RPD no longer governs anything | Nothing further. It was never measured and no longer needs to be | **Closed.** Recorded here rather than deleted, because four documents were written against the answer it was waiting for |
+| 1b | **Groq's real TPM and the real tokens per question** **[?]** — ~8K/min, ~200K/day and ~1,000 req/day are all vendor-doc figures | *Everything about nfr-4b.* Materially above ~8K TPM and PRM-7's trim relaxes; materially below and the stuffed block shrinks again, `RAG_K` drops, and the published questions/day ceiling falls | **One deploy.** `06` LLM-6 measures it; EVAL-9 records tokens per question from the first key-gated run. **Now the cheapest high-value measurement in the plan** |
 | 2 | **The 0.1 CPU penalty** **[A]** — assumed 10×, never measured on Render | If it is ~3×, Candidate A's latency objection mostly dissolves and the compatibility path becomes attractive again | One deploy, one timing endpoint, one afternoon |
 | 3 | **Steady-state RSS on Render** **[C] not [M]** — projected 189–310 MB against nfr-3's 330 MB | 20 MB of slack is thin; if the framework lands at the top of its 150–250 MB range *and* the tmpfs dump is charged twice, nfr-3 fails and the host moves to Cloud Run | One deploy with an RSS probe at boot and after the first query |
 | 4 | **Vercel per-request wall time** **[A]** — 10 / 30 / 55 s drives 14% / 42% / 76% of the GB-hr allowance | Whether the frontend tier is comfortable or 76% consumed; also whether function memory should be lowered from 2 GB | One deploy; Vercel reports it |
 | 5 | **Cost per authored NL→SQL pair** **[?]** | If one verified pair takes >2 hours, 180 pairs is a quarter, not a phase, and the corpus should be staged at 40 pairs first | Author five pairs and time them |
 | 6 | **`player_meta` licence** **[?]** — blocks **fr-7** and nothing else | Whether handedness/bowling type reach the remaining 503 players at all | A user decision, not an engineering task |
 
-**One honesty note on the DAU figure.** 50 DAU × 6 questions is **[A]** and nothing measures it. It
-is, however, a *conservative* assumption in the only direction that matters: at the Gemini ceiling in
-§6.9, the free tier may not even support 50 DAU, so the architecture is already sized for less
-traffic than assumed — and every non-LLM limit has 10²–10⁴× headroom, so being wrong by 10× on
-traffic changes nothing except the LLM tier.
+**One honesty note on the DAU figure, and it is sharper than it was.** 50 DAU × 6 questions is **[A]**
+and nothing measures it. It is also, now, **about 16× more traffic than the free tier can serve**:
+§6.9 puts the ceiling at ~20 questions/day, i.e. ~3 DAU. The architecture is therefore sized for a load
+it will not see, which is the safe direction for every *non-LLM* limit (all of which keep 10²–10⁴×
+headroom) and the unsafe direction for exactly one thing: **what a visitor experiences at question 21.**
+That is a product decision, not a capacity one — publish the ceiling, queue or refuse politely, and keep
+the Gemini fallback for the handful of answers it can cover.
 
 ---
 
@@ -470,10 +555,12 @@ measurement has somewhere to run. The last column is where this currently breaks
 | fr-4 | 1 of 331 bowlers and 7 of 136,590 deliveries dropped today by an `INNER JOIN` **[M]** | Gold-set partition P3 | No |
 | fr-6 | SHA-256 per artifact; 304 ends the run in one request | Refresh dry-run in CI | No |
 | FR-9 | Eight hard-coded sites, **four of them tests** **[M]** | Derived-coverage assertion | No |
-| nfr-1 | ≥85% at ≥70% coverage, ≤2% confidently wrong, n=80 | Eval in CI, **no-regression** not absolute | No |
+| nfr-1 | ≥85% at ≥70% coverage at n=80; confidently-wrong reported as an observed count + its 95% upper bound (4.51% on a flawless run) | Eval in CI, **no-regression** not absolute; intervals printed by EVAL-1 | No |
 | nfr-2 | 0.88 ms rollup → ~9 ms at 10×, **227× margin** **[C]** | Hot-shape timing assertion | No |
 | nfr-3 | 189–310 MB of 512, **20 MB slack** **[C]** | RSS probe at boot | No |
-| nfr-4 | 2 chat + 1 embed; `/h2h` at 90% of an RPM-10 minute **[C]** | Call counter per endpoint | No |
+| nfr-4 | 2 chat + 1 embed, against ~1,000 Groq requests/day (~40% headroom) **[C]** | Call counter per endpoint (EVAL-9) | No |
+| nfr-4b | ≤6,000 tok assembled, ~8,000 with a repair = one whole Groq minute; ~9,700/question ⇒ ~20 questions/day **[C]** | PRM-1 / PRM-7 / PRM-5 CI token budgets + EVAL-9's per-question assertion | No |
+| nfr-4c | 1 embed per cold question against ~20/day; 8 requests per index build = 40% of a day **[C]** | Embed counter + the lexical-only degradation test | No |
 | nfr-5 | Row counts + per-table checksums over sorted rows | Manifest diff | No |
 | nfr-6 | 36 MB streaming vs 485 MB materialised **[M-prior]** | `getrusage` in the ETL gate | No |
 | nfr-7 | Authorizer denies action 19 (`PRAGMA data_version`) **[M]** | Authorizer test; FTS5 in a separate file | Partly (the guard exists; no test pins it) |
@@ -493,15 +580,20 @@ refuse rather than invent · seasons/phases/venues/renames/super-overs/DLS · re
 derived coverage window · versioned `/health` · licence shipped.
 *(Stretch: handedness matchups — blocked on a licence decision; narrative recall — deferred.)*
 
-**Non-functional:** ≥85% at ≥70% coverage with ≤2% confidently wrong · every taught query shape
-inside 2,000 ms on 0.1 CPU · ≤330 MB RSS of 512 · no more LLM calls than today · checksum
-reproducibility · ≤50 MB ETL RSS · an unwidened SQL guard · no embedding at wake · $0 and no card ·
-pipeline-fidelity wording only.
+**Non-functional:** ≥85% at ≥70% coverage, with the confidently-wrong count published as an observed
+count plus its exact 95% upper bound (n=80 cannot certify 2%) · every taught query shape inside
+2,000 ms on 0.1 CPU · ≤330 MB RSS of 512 · no more LLM calls than today · **≤6,000 tok per
+`sql_generation` prompt so one question plus a repair fits Groq's ~8K-token minute** · **≤1 embedding
+request per cold question against ~20/day, degrading to the lexical leg rather than failing** ·
+checksum reproducibility · ≤50 MB ETL RSS · an unwidened SQL guard · no embedding at wake · $0 and no
+card · pipeline-fidelity wording only.
 
 **Out of scope:** live data · all scraping (prohibited, gated, or simply pointless against a 6.86 MB
 zip) · writes · managed vector infrastructure and rerankers · generated narratives as stored
 documents · accounts and billing · every form of horizontal scale.
 
 **Treat all three as a hypothesis.** The three inputs that would force a re-scope are named in §8:
-the Gemini rate limit (changes nfr-4), the real CPU penalty (changes nfr-2 and could reopen the
-rejected candidate), and the cost of authoring one NL→SQL pair (changes the whole schedule).
+**Groq's measured TPM and the real tokens per question** (changes nfr-4b, the prompt budget and the
+published questions/day ceiling — unknown 1b, which replaced the now-closed Gemini RPD question), the
+real CPU penalty (changes nfr-2 and could reopen the rejected candidate), and the cost of authoring one
+NL→SQL pair (changes the whole schedule).

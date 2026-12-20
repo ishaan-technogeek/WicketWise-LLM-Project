@@ -56,14 +56,17 @@ nobody can reproduce.
 
 | # | Key result | Baseline | Target | Measured by |
 |---|---|---|---|---|
-| KR1 | **Accuracy at stated coverage** — result-row exact match on a frozen 80-question gold set | unknown (43% is unreproducible) | **≥85% at ≥70% coverage, ≤2% confidently wrong** | eval in CI; P2 partition moves 0% → ≥85% |
+| KR1 | **Accuracy at stated coverage** — result-row exact match on a frozen 80-question gold set | unknown (43% is unreproducible) | **≥85% at ≥70% coverage**, with the confidently-wrong count published as an observed count **plus its exact 95% upper bound** (n=80 cannot certify 2%; a flawless run bounds it at 4.5% — `04` §T3) | eval in CI, through the prediction runner EVAL-9; P2 partition moves 0% → ≥85% |
 | KR2 | **Refusal is reported, not hidden** — coverage and refusal rate printed beside every accuracy figure; an explicit *"not held"* scores as correct on the 20-question honesty partition | not reported at all | 100% of reported scores carry a coverage denominator | P3 partition |
 | KR3 | **Freshness** — matches served through the last Cricsheet match date; upstream change detected by SHA-256 and `Last-Modified`, never by calendar | 2016-05-29 (10 seasons stale) | **2026-05-31**; re-ingest in 1.2 s; 1–2 refreshes/year | ETL manifest + provenance table |
 | KR4 | **Latency inside the existing watchdog** — every query shape the corpus teaches finishes under `sql_timeout_ms=2000` on 0.1 CPU | 170–177 ms hot shape, ≈1.7 s at the assumed 10× penalty (1.13× margin) | **0.88 ms** rollup hot path, ≈8.8 ms at 10× (227× margin) | timing fixtures in CI |
 
 **Guardrails, not goals.** LLM calls per `/query` must not rise (3–5 chat + 2 embed → **2 chat +
-1 embed**); steady-state RSS stays **≤330 MB of 512**; the SQL guard's authorizer allowlist is not
-widened.
+1 embed**) **and neither may prompt tokens**: the assembled `sql_generation` prompt stays **≤6,000
+tokens** so one question plus a repair fits the chat provider's ~8,000-token minute, and retrieval
+spends **≤1 embedding request per cold question** against a ~20/day quota — falling back to the lexical
+leg rather than failing when it is gone. Steady-state RSS stays **≤330 MB of 512**; the SQL guard's
+authorizer allowlist is not widened.
 
 ---
 
@@ -77,9 +80,17 @@ Defined by the job, following `docs/product-analysis.md` §3.
   release is their **precondition, not their product** — accounts, metering and billing are out of
   scope here.
 
-Constraints that bind both: Render free (512 MB, 0.1 CPU, sleeps after 15 minutes); Gemini free tier,
-where **calls, not tokens, are the binding limit**; open data only, so handedness and bowling style
-are not fully obtainable; and one or two people, no funding.
+Constraints that bind both: Render free (512 MB, 0.1 CPU, sleeps after 15 minutes); a free chat tier
+where **tokens, not calls, are the binding limit** — Groq's `openai/gpt-oss-120b` at **~8,000 tokens per
+minute and ~200,000 per day**, which at ~9,700 tokens per question is **about 20 questions a day and
+under one a minute** (`06`, ADR-0013) — plus a separate Gemini key for embeddings capped at **~20
+requests/day**, so the dense half of retrieval is best-effort and the lexical half is the floor; open
+data only, so handedness and bowling style are not fully obtainable; and one or two people, no funding.
+
+**That ceiling is a product fact, not a footnote.** Twenty questions a day is a portfolio demo with a
+published limit, not a service — which is why S2 (product teams) is a *precondition* story rather than a
+sellable one until someone pays for inference, and why the honest UI state is "busy — try again in a
+minute" rather than a spinner that ends in a 502.
 
 *Also served, and worth naming:* technical reviewers of this repository as a portfolio artifact —
 a reproducible benchmark and a typed semantic layer are the evidence they are looking for.
@@ -122,10 +133,10 @@ with the working attached — and refuses out loud instead of guessing.
 | # | Feature | Why it is a must-have |
 |---|---|---|
 | F1 | **Cricsheet ETL** — six stages (extract, stage, transform, load, validate, publish), one committed script the web process never imports. Streaming generators: **36 MB peak RSS** vs 485 MB materialised | The 485 MB variant does not fit the box at all |
-| F2 | **Four-axis validation gate, fail-closed** — completeness, uniqueness, validity, consistency; a failing run deletes the candidate file and the previous artifact stays published | Including the ISO-8601 assertion: a lexical date filter against the info files' slash format returns **517 of 577** matches, silently dropping the entire 2016 season **[M]** |
+| F2 | **Five-axis validation gate, fail-closed** — completeness, uniqueness, validity, consistency, and the reduced-overs axis (`04` §T5); a failing run deletes the candidate file and the previous artifact stays published | Including the ISO-8601 assertion: a lexical date filter against the info files' slash format returns **517 of 577** matches, silently dropping the entire 2016 season **[M]**. The fifth axis exists because 34 of 46 D/L innings are bowled under 20 overs, so `phase` would label 2,653 deliveries `'powerplay'` that were not one — the bug class this schema exists to kill, inside the semantic layer itself |
 | F3 | **Star schema whose derived columns are the semantic layer** — one fact table, six dimensions, five materialised rollups (0.88 ms vs 116.9 ms as views) | This is the fix for the wrong-cricket defect |
 | F4 | **Lexical entity resolution** — 40/40 top-1 on the gold set at zero embedding calls, and it fails legibly: 2–3 candidates become a disambiguation question | A cosine score of 0.83 cannot ask a question |
-| F5 | **Retrieval of NL→SQL pairs only** (120–180 documents, hybrid dense + lexical, RRF at `doc_id`, k=4); glossary, table docs, coverage notes and the whole 14-table schema are **stuffed** | The whole schema renders at **981 tok** — *less* than today's 5-table selection at **983** **[M]** — so deleting the table-selection stage removes one chat call and one embed call |
+| F5 | **Retrieval of NL→SQL pairs only** (120–180 documents, hybrid dense + lexical, RRF at `doc_id`, k=4); the whole 14-table schema plus a **trimmed ~1,700-token** block of glossary, table docs and coverage notes are **stuffed** | The whole schema renders at **981 tok** — *less* than today's 5-table selection at **983** **[M]** — so deleting the table-selection stage removes one chat call and one embed call *and* leaves nothing silently omitted. The stuffed block is trimmed from ~5,340 tok because the provider's ~8,000-token minute has to hold the prompt **and** a repair: stuffing is now budgeted, not unlimited |
 | F6 | **Frozen 80-question gold set with gold result rows**, partitioned P1 era-invariant (40) / P2 newly answerable (20) / P3 honesty (20), scored in CI on no-regression | The first honest accuracy number this project will have |
 | F7 | **`'Unknown'` lookup rows, never NULL**, with `attr_source` and coverage notes in every prompt | A dimension `INNER JOIN` on NULL silently deletes the population from the answer |
 
@@ -144,7 +155,7 @@ raw), gunzipped in the Docker build — no build-time network, no runtime downlo
 | A1 | The 0.1-CPU penalty is **~10×** | **Assumed, never measured.** Cheapest unknown to close. At ~3× the rejected compatibility path becomes attractive again |
 | A2 | One verified NL→SQL pair takes ~2 hours to author | Unmeasured. Above that, 120–180 pairs is a quarter, not a phase, and a staged 40-pair corpus wins |
 | A3 | ≥85% at ≥70% coverage is the right gate | **Open question for the user.** Higher coverage, lower accuracy is a defensible alternative |
-| A4 | The `cricketdata` CRAN `player_meta` snapshot may be used | **Blocking fr-7 and nothing else.** ESPN-derived, author declines to relicense. Recommended for a portfolio deployment with attribution; hand-curated CSV if there is commercial intent |
+| A4 | The `cricketdata` CRAN `player_meta` snapshot may be used | **Blocking fr-7 and nothing else.** ESPN-derived, author declines to relicense. Recommended for a portfolio deployment with attribution; hand-curated CSV if there is commercial intent. A "yes" starts with **SPK-1**, the gated `pyreadr`-on-3.12 reader spike — it is a scheduled task now rather than unestimated work |
 | A5 | Committing ~9 MB per refresh (~85 MB over 5 years) is acceptable | Open; the alternative is a GitHub Release asset from day one |
 | A6 | Narrative/recall questions are wanted at all | Open. Decides whether the card corpus is deferred or dropped |
 | A7 | The beachhead exists (K5), provenance creates publishability (K3), and a T+24h window serves the job (K2) | **Untested by anyone.** Out of this initiative's scope; accuracy is the precondition for testing them, not a substitute |
@@ -156,7 +167,7 @@ raw), gunzipped in the Docker build — no build-time network, no runtime downlo
 | Risk | What the product analysis said | What this initiative changes |
 |---|---|---|
 | **K1** — "Cricsheet migration is the cheap 2-week data fix" | *Partly disproven.* Cricsheet carries no bowler type, bowling arm or batter handedness; migration invalidates schema-bound few-shots | **We stop pretending it is cheap.** The plan takes the **6–10 week** range, and names the long pole correctly: the corpus, not the ETL (which loads in 1.2 s). The attribute gap is **measured, not assumed** — the claimed 469/469 port has a real ceiling of **461 of 964 players**, delivery-weighted batting-hand coverage of **77.9% overall but 59.1% post-2016**, and an independent appearance-count audit found **3 of 461 ported rows wrong**, including a silent false attribution that collision detection could not catch. So the gap becomes a **typed `'Unknown'` row scored as a correct refusal** (F7, P3), and matchup questions (fr-7) are isolated as a stretch goal behind **one licence decision (A4) that blocks nothing else** |
-| **K4** — "≥90% correct / ≤2% confidently wrong is the right gate" | *Suspect.* Above BIRD's top published score, on a self-authored eval, and refusals have no denominator — so refusing half the questions still reports 90%+ | **The gate is replaced with the coverage-capped metric K4's own kill criterion prescribes**: ≥85% correct **at ≥70% coverage**, ≤2% confidently wrong, refusal rate in the headline (KR1, KR2). Scoring is **result-row exact match**, not SQL similarity. Retrieval recall@4, entity-resolution top-1, and accuracy with/without the glossary are scored **separately**, so the headline number is attributable rather than a single opaque figure. The one piece of K4 still open: its stated test — **two annotators, 30 questions, agreement ≥90%** — must run *before* the gold set is frozen (Slice 1), or the gate again has no ground truth |
+| **K4** — "≥90% correct / ≤2% confidently wrong is the right gate" | *Suspect.* Above BIRD's top published score, on a self-authored eval, and refusals have no denominator — so refusing half the questions still reports 90%+ | **The gate is replaced with the coverage-capped metric K4's own kill criterion prescribes**: ≥85% correct **at ≥70% coverage**, ≤2% confidently wrong, refusal rate in the headline (KR1, KR2). Scoring is **result-row exact match**, not SQL similarity. Retrieval recall@4, entity-resolution top-1, and accuracy with/without the glossary are scored **separately**, so the headline number is attributable rather than a single opaque figure. The one piece of K4 that was open is now **scheduled rather than asserted**: its stated test — **two annotators, 30 questions, agreement ≥90%** — is **EVAL-10**, and `EVAL-6` (the freeze) depends on it, so the set cannot be frozen before the test has run or been explicitly waived in writing. Two halves of it remain **owner actions** and no task can do them: naming one eval owner, and funding the second annotator (`04` §T8). If the answer is "no second annotator", EVAL-10's output is a dated waiver recording that the gate rests on G-1's single-lead re-derivation — which is a defensible choice and an indefensible silence |
 
 ---
 
@@ -167,7 +178,7 @@ Each slice reverts alone. Relative timeframes; the total is DATA-5's **6–10 we
 | Slice | Contents | Size | Why here |
 |---|---|---|---|
 | **0** | Stand up CI. Derive the coverage window from `MIN/MAX(match date)` and fix the four hand-written strings **and** the four test files that pin the wrong claim | days | Every other gate needs a runner. The coverage fix is the cheapest item in the plan and a day-one visible win |
-| **1** | Freeze the 80-question gold set **against the current database**, with gold SQL and gold result rows. Run K4's annotator-agreement test first | ~1 week | Produces the first reproducible baseline. Freezing *after* the change would make the before-number unknowable |
+| **1** | Freeze the 80-question gold set **against the current database**, with gold SQL and gold result rows. Run K4's annotator-agreement test first — **EVAL-10**, which `EVAL-6` depends on. Build the prediction runner (**EVAL-9**) in the same slice: without it every later "accuracy" number is a gold-SQL run with no model in the loop | ~1 week | Produces the first reproducible baseline — a **data-parity** baseline, to be precise; the first model-in-the-loop number arrives in slice 3's gate. Freezing *after* the change would make the before-number unknowable |
 | **2** | ETL + validation gate behind a flag; then swap the database via `WICKETWISE_DB_PATH` | 1–2 weeks | P2 goes from 0%-by-construction to measurable |
 | **3** | Prompts: whole schema, glossary, coverage notes | ~1 week | Deletes nothing yet; pure addition, measurable in isolation |
 | **4** | Retrieval: lexical resolver, lexical leg, metadata pre-filter — **then** delete table selection | 1–2 weeks | Ordering constraint, not a preference: the deleted stage is currently the only intent classifier the metadata filter needs |

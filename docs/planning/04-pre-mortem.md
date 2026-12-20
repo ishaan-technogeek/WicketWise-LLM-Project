@@ -27,7 +27,15 @@ design is adopted and asks what still kills it.
 `/tmp/wicketwise-spike/premortem/` (labelled as spikes; nothing was installed, nothing re-downloaded,
 no Gemini call was made — no key exists). **[M-design]** = measured in the design run and carried
 forward. **[R]** = read from `docs/research/`, `docs/planning/refactor/plan.json`, `docs/planning/refactor/audit-findings.json` or
-`docs/product-analysis.md`. **[C]** = read from the current working tree at `f977f47`.
+`docs/product-analysis.md`. **[C]** = read from the working tree at `f977f47`.
+
+**The tree has moved since those reads, and two [C] facts changed with it.** `HEAD` is now `26d71ab`,
+13 commits on: the **twelve ADRs are committed** (`8554a6f`), which is why 03's DOC-1 audits them rather
+than authoring them, and the **raw Cricsheet snapshot is committed** (`2bd5989`,
+`data/raw/cricsheet/2026-12-17/` with `LICENSE.txt`, `SHA256SUMS` and `people.csv`). The second one
+changes T7's clock: the ODC-By obligation on the *raw snapshot* is live **now**, not at the moment the
+derived artifact lands. Everything else re-checked: still no `.github/`, still no root `LICENSE`, still
+546 tests / 271 test functions green, repository still PUBLIC.
 
 ---
 
@@ -70,6 +78,14 @@ people hold four of them is itself Tiger **T9**.
 | **EVAL** | gold set, scoring, ablations, the published number | **unassigned — T9** |
 | **OWNER** | API keys, billing, hosting, licence, repo visibility | the repo owner (nobody else *can*) |
 
+**Role labels cannot be dispatched, so every launch-blocking mitigation in §7 also names a task id**
+from `docs/planning/03-roadmap-and-tasks.md` / `tasks.json` (or says plainly that it is an owner action
+with no task). 03 §5.4 carries the same table from the other side, so neither document can quietly drop
+a mitigation. Where a risk needed work the plan did not contain, the work is now a task: **T5** added
+`innings.is_reduced` and the balls/overs columns to **ETL-3** and a fifth axis to **ETL-12**; **T8**
+became **EVAL-10**, which **EVAL-6**'s freeze depends on; **T3** became interval reporting in
+**EVAL-1** and a restated gate in **GATE-B**; **T11**'s cache became **EVAL-9**.
+
 Dates below are anchored to **T0 = Mon 22 Dec 2026** (work starts) and a **1 Mar 2027 launch target**
 — the design's 10-week upper bound with one week absorbed by the holidays. The product doc's standing
 advice holds: *do not plan a March 2027 GA*; IPL 2028 is the honest external target **[R]**.
@@ -92,8 +108,8 @@ Twenty-four risks. Severity is argued in §4–§6; this table is the one screen
 | **T8** | Nobody owns the eval, and P3 needs a *judge*, not a script | Tiger | team capacity | **launch-blocking** | OWNER | **22 Dec** |
 | **T9** | The attribute port spends a third of the error budget before the model is called | Tiger | data correctness | fast-follow | ETL+RET | 6 Feb |
 | **T10** | Two unbuilt deployment steps: `buildFilter` redeploys prod on every ETL commit; no gunzip layer | Tiger | free-tier capacity | fast-follow | ETL | 6 Feb |
-| **T11** | One full ablation matrix is 2,304 chat calls against an unverifiable free-tier quota | Tiger | free-tier capacity | track | EVAL | — |
-| **P1** | "Cold-start embedding spend will burn the quota" | Paper | free-tier capacity | — | — | — |
+| **T11** | One full ablation matrix is 2,304 chat calls / **~9.3 M tokens against a ~200K-token day** — ~47 days of quota | Tiger | free-tier capacity | track | EVAL | — |
+| **P1** | "Cold-start embedding spend will burn the quota" | Paper **in size**, real **in timing** — 8 requests is 40% of the decided ~20/day quota, and the dump lives in tmpfs on a box that sleeps every 15 min | free-tier capacity | fast-follow (RET-5 / `06` LLM-7) | RET | 6 Feb |
 | **P2** | "0.1 CPU will kill the hot path" | Paper | performance | — | — | — |
 | **P3** | "Committing the database will bloat the repo" | Paper | ops | — | — | — |
 | **P4** | "Phase boundaries differ by season or balls-per-over" | Paper | data correctness | — | — | — |
@@ -125,7 +141,7 @@ only names the first.
 
 | Blocker | Evidence | Consequence |
 |---|---|---|
-| No runner | No `.github/` directory exists **[C]** | The four-axis ETL gate, RAG-7's execute-every-example rule, the parity harness, the schema-token assertion, the FTS5 non-zero-hits fixture, the hot-shape timings and eval-no-regression all have nowhere to execute |
+| No runner | No `.github/` directory exists **[C]** | The ETL validation gate (four axes as designed, five after T5), RAG-7's execute-every-example rule, the parity harness, the schema-token assertion, the FTS5 non-zero-hits fixture, the hot-shape timings and eval-no-regression all have nowhere to execute |
 | No key | `plan.json` risk 3: *"NO GEMINI KEY IS AVAILABLE, so nothing is verified end to end"* **[R]**. All **271** test functions across 11 files mock the LLM at the DI seam **[C]** | The *eval* gate — the one that defines launch — cannot run at all, in CI or anywhere |
 
 The register records QA-4's CI gate and RAG-7's rule as **implemented** **[R]** while neither exists;
@@ -142,7 +158,7 @@ question, after 90 corpus pairs were authored against the bad flag's behaviour.
 
 | Workflow | Trigger | Needs a key? | Contents |
 |---|---|---|---|
-| `ci.yml` | every push | **no** | ruff · mypy · pytest (271 tests) · the four-axis ETL gate on a committed fixture subset · RAG-7 execute-every-example · schema-token assertion (fail above 1,200 tok) · FTS5 non-zero-hits fixture · hot-shape timing floor · the T7 attribution gate · **secret scanner** (SEC-2 names it and it does not exist) |
+| `ci.yml` | every push | **no** | ruff · mypy · pytest (**546 tests / 271 test functions across 11 files** — the same suite counted two ways; 03 §3 uses 546) · the **five**-axis ETL gate on a committed fixture subset · RAG-7 execute-every-example · schema-token assertion (fail above 1,200 tok) · FTS5 non-zero-hits fixture · hot-shape timing floor · the T7 attribution gate · **secret scanner** (SEC-2 names it and it does not exist) |
 | `eval.yml` | `workflow_dispatch` only | **yes**, as a repo secret | the 80-question gold run, one configuration, result-row exact match, posts the run URL |
 
 Splitting them means the key-gated job is never on the critical path of a push, and a contributor
@@ -255,6 +271,14 @@ accuracy number — is spent.
 
 Whichever is chosen, **report the interval next to every headline number**, and state coverage and
 refusal rate in the headline, which K4's correction already demanded.
+
+**Where it lands.** Option (a) is the one the plan now carries: **EVAL-1** prints an exact
+Clopper-Pearson 95% interval beside every rate and its README states that n=80 cannot certify 2%;
+**EVAL-6** repeats it where the baseline is described; **GATE-B** and M7's exit criterion state the gate
+as *observed count + 95% upper bound*; and `01` §4 nfr-1 and `00` KR1 were rewritten to match, so the
+bare "≤2%" no longer appears as a target in any of the five planning documents. If option (b) is chosen
+instead, the extra judgements are authoring work that does **not** exist as a task yet — say so before
+EVAL-6 freezes the manifest.
 
 **Owner:** EVAL. **Due:** 9 Jan 2027 — the form of the gate must be settled *before* the set is
 frozen, because option (b) changes what gets authored.
@@ -372,6 +396,14 @@ easy to lose:
 The date-format trap the design already found (`info,date` slash-separated in **1,245 of 1,245** rows
 with **zero** ISO, against `all_matches.csv` ISO in 295,732 of 295,732) reproduced exactly **[M]**.
 
+**Where it lands.** `innings.balls_bowled`, `innings.overs_bowled` and `innings.is_reduced` are
+**ETL-3** step 7, explicitly **before ETL-11** builds the rollups (they aggregate by phase); the fifth
+validation axis — *every innings has ≥1 row in each phase or is flagged `is_reduced`*, expected 34
+flagged D/L innings and 158 innings with no over-16 rows — is **ETL-12** step 7 and reaches CI through
+**CI-3**; the glossary wording is **PRM-2**; the D/L gold question is **COR-EDG-1**. Before this pass
+the strings `is_reduced` and "reduced overs" appeared nowhere in 03 or `tasks.json`, so the
+launch-blocking mitigation had no task to land in.
+
 **Owner:** ETL. **Due:** 23 Jan 2027, with the validation gate.
 
 **Kill criterion.** If `is_reduced` cannot be derived unambiguously, ship `phase` with a hard
@@ -475,6 +507,12 @@ public** — and the sequencing is the risk, not the reasoning:
 - `ipl_csv2.zip` already ships the full ODC-By text as `LICENSE.txt`, 19,977 bytes **[M]** — the
   obligation is satisfiable by copying a file that is already on disk, which is precisely why it is
   likely to be left for last.
+- **Since `2bd5989` the clock is already running.** The raw snapshot is committed to the public
+  repository at `data/raw/cricsheet/2026-12-17/`, so a conveyance has *already happened*; it is covered,
+  for now, by the `LICENSE.txt` shipped beside it and the notice in `data/raw/cricsheet/README.md`
+  (`02` §5.1, §5.6). What remains missing is the **code** licence (03's DOC-3, still outstanding — `ls
+  LICENSE*` returns nothing) and the four carriers for the *derived* artifact. The mitigation below is
+  unchanged; its due date is no longer in the future.
 - PROD-8 separately records that the licence may not reach the underlying *facts* as distinct from the
   compilation, so any SLA wording must be **pipeline fidelity, never factual accuracy** **[R]**.
 
@@ -537,6 +575,14 @@ unverifiable, and "self-published unflattering accuracy number" — the thing th
    questions than on 80.
 4. **The eval owner does not author corpus pairs.** If capacity forbids that, record the conflict in
    the published number's footnote.
+
+**Where it lands.** Item 3 is now a task: **EVAL-10** draws the stratified 30, records both label
+sets, raw agreement and Cohen's κ, and fixes any disagreement *before* **EVAL-6** freezes the manifest —
+which depends on it, so wave order enforces the ordering this risk asks for. Items 1, 2 and 4 are
+**owner actions with no task** (naming a person, releasing ₹4,000–12,000, and protecting that person's
+time) and belong in HANDOFF §3's owner list, which this document cannot edit. If the money is refused,
+EVAL-10's deliverable is a dated waiver naming G-1's single-lead re-derivation as the substitute: a
+recorded trade-off, not a silent one.
 
 **Owner:** OWNER (the assignment). **Due:** **22 Dec 2026** — day one, and it costs nothing.
 
@@ -626,7 +672,7 @@ nothing.
 
 ---
 
-### T11 — The ablation matrix against an unverifiable quota · track
+### T11 — The ablation matrix against a ~200K-token day · track
 
 The design specifies ablations: recall@4, entity-resolution top-1, accuracy with and without the
 glossary, hybrid vs dense-only, and k ∈ {2,4,6}. That is **12 configurations**. Measured budget
@@ -637,26 +683,37 @@ glossary, hybrid vs dense-only, and k ∈ {2,4,6}. That is **12 configurations**
 | One eval run (80 q × 2 calls + 20% repair) | **192** |
 | Full 12-configuration matrix | **2,304** |
 
-| Free-tier assumption | Consequence |
-|---|---|
-| 1,500 requests/day | **1.54 days** of quota, nothing else running |
-| 250 requests/day | **9.2 days** |
-| 15 requests/minute | **2.6 h** of wall clock at the floor |
-| 5 requests/minute | **7.7 h** |
+**The 2026-12-18 provider decision makes this worse, and changes its units.** The binding quantity is
+no longer requests — it is **tokens**. At the budgeted ~9,700 tokens per question (`01` §6.6):
 
-And the limit is **unverifiable**: `aistudio.google.com/docs/rate-limits` returns **403 to automated
-clients**, so no number here is sourced **[R]**. Combined with T2 (a scraped key sharing the quota) and
-T1 (no CI, so runs are manual), "re-run the eval" is a half-day with a tail risk, not a command.
+| Quantity | Value |
+|---|---:|
+| One eval run, 80 questions | **192 chat calls · ~776K tokens** |
+| Full 12-configuration matrix | **2,304 calls · ~9.3 M tokens** |
+| Groq's published daily budget | **~200K tokens/day** |
+| Days of quota for one run, nothing else running | **~3.9 days** |
+| Days of quota for the full matrix | **~47 days** |
+| Groq's published per-minute budget | ~8K tokens ⇒ **<1 question/minute**, so one run is ≥80 minutes of wall clock at the floor even with quota to spare |
 
-**Mitigation:** (1) cache eval results per `(config, question)` so a re-run only pays for what changed
-— with `temperature=0` pinned, a cached result is as valid as a fresh one; (2) run the full matrix
-**once** and pin the chosen configuration; (3) read the actual RPM/RPD from the AI Studio console by
-hand and write it into the plan — it takes a minute in a browser and closes an unknown the whole call
-budget rests on; (4) order the ablations by expected information: **hybrid vs dense-only** and
-**glossary on/off** first (they test design decisions), k ∈ {2,4,6} last (it tunes a parameter).
+The old table — "1.54 days at 1,500 requests/day, 9.2 days at 250" — was sensitivity analysis over
+Gemini's *request* count, which no longer governs anything. The honest number is worse by an order of
+magnitude: **a single eval run is about four days of the token budget**, and the full matrix is a
+quarter. Combined with T2 (a leaked key sharing the project) and T1 (no CI, so runs are manual),
+"re-run the eval" is not a command and not a half-day — it is a **multi-week** budget line.
 
-**Why track, not blocking:** one configuration at 192 calls is affordable under any plausible limit.
-Only the full matrix is at risk, and the matrix is an optimisation.
+**Mitigation, and where each part lands:** (1) cache predictions per `(config, question, corpus
+fingerprint)` so a re-run pays only for what changed — with `temperature=0` pinned a cached prediction is
+as valid as a fresh one — which is **EVAL-9**, now a task, with a test asserting a second identical run
+makes **zero** provider calls; (2) run the full matrix **once** and pin the configuration (**GATE-B**);
+(3) order the ablations by expected information — **glossary on/off** and **hybrid vs dense-only** first,
+k ∈ {2,4,6} last (**GATE-B** step 3); (4) replace the old "read Gemini's RPM by hand" item with
+**measuring Groq's real TPM and the real tokens per question** on the first deploy (`06` LLM-6, and
+EVAL-9's own counters) — none of the six provider numbers in `01` §6.8 has ever been measured.
+
+**Why track, not blocking:** one configuration is still affordable if it is *paced* — ~4 days of budget,
+or one day if the measured tokens per question come in lower. Only the full matrix is out of reach, and
+the matrix is an optimisation. What *is* newly blocking is the pacing itself: without EVAL-9's resume
+and cache, a 429 at question 60 of 80 costs the whole run.
 
 ---
 
@@ -665,7 +722,7 @@ Only the full matrix is at risk, and the matrix is an optimisation.
 Each is a concern a reviewer would reasonably raise, with the measurement that defuses it. Documented
 so they are not re-litigated and not resourced.
 
-### P1 — "Cold-start embedding spend will burn the free tier"
+### P1 — "Cold-start embedding spend will burn the free tier" · *partly re-classified*
 
 **Defused, and a repo claim is wrong.** `GoogleGenerativeAIEmbeddings.embed_documents` batches at
 `_DEFAULT_BATCH_SIZE = 100` **[M]**. Actual request counts for a cold index build **[M]**:
@@ -680,8 +737,30 @@ so they are not re-litigated and not resourced.
 So a cold start costs **2 requests today and 8 after corpus v2** — not the *"~111 embedding calls"*
 repeated in five places in the tree (`deps.py:12`, `index_store.py:189`, `main.py:546`, `main.py:648`,
 `test_api.py:402`) and in `render.yaml`'s security comment **[C]**. The repo is conflating *documents*
-with *requests* by a factor of ~55. Fix the comment; do not fix the architecture, and do not
-pre-warm-at-build *for this reason* (pre-warming is still right for the ~1-minute wake).
+with *requests* by a factor of ~55. Fix the comment.
+
+**Re-classified on 2026-12-18 — the arithmetic is unchanged and the denominator collapsed.** This was
+filed as a Paper Tiger against an unknown Gemini quota. The decided quota is **~20 requests/day per
+model per Cloud project**, so:
+
+| | |
+|---|---:|
+| Cold-start rebuild after corpus v2 | **8 requests = 40% of a day's quota** |
+| Cold starts before the quota is gone | **2 and a half** |
+| What triggers a cold start | a 15-minute idle sleep **and** every Render redeploy matching `buildFilter` (T10) |
+| Where the dump lives | `INDEX_CACHE_DIR=/tmp/wicketwise-index` — **tmpfs**, so it does not survive the sleep |
+
+Two and a half wakes a day is a *normal* day for a demo, and when the quota is gone an embeddings 429
+inside `build_planners()` raises `UpstreamLLMError` and **every analysis endpoint returns 500** — not a
+degraded answer (`06` §3, `main.py:558-560`). So the correct reading is split, and both halves are now
+scheduled:
+
+- **Still a Paper Tiger:** the *size* of the build. 8 requests is not 111, nobody needs a different
+  architecture, and ADR-0007's question-only embedding is what keeps it at 8.
+- **No longer paper:** *when* the build runs and what happens when it cannot. Shipping the dump with the
+  image so a cold start issues **zero** embedding requests is **mandatory** (**RET-5** here, **LLM-7** in
+  `06`), the build-time credential path must be chosen explicitly (Render's `sync: false` secrets are not
+  supplied to the build), and the 429 must degrade to the lexical leg rather than 500 (**LLM-3**).
 
 One measured aside that strengthens ADR-0007: if `page_content` were reverted to question+SQL, the same
 58 documents would take **7 requests** instead of 1 — because the token-cap path splits on the 3,089-char
@@ -906,19 +985,29 @@ tokens and reaches every prompt. Whichever — decide it before the rollups are 
 
 ## 7. Action plan — launch-blocking Tigers
 
-| # | Risk, in one line | Mitigation | Owner | Due |
-|---|---|---|---|---|
-| **T8** | Nobody owns the eval | Name one EVAL owner; budget ₹4,000–12,000 for a second annotator; run K4's 30-question agreement test | OWNER | **22 Dec** |
-| **T2** | Leaked keys, public repo, open endpoint | Rotate · restrict to the Generative Language API · usage alert · blank-secret becomes a hard refusal · per-IP limit · secret scanner in CI | OWNER | **23 Dec** |
-| **T6** | Corpus v2 is the schedule | Author and **time** 10 pairs end to end; publish the hours; decide staged (40) vs big-bang (120–180) | RET | **29 Dec** (timing) · 9 Jan (decision) |
-| **T1** | Gates have nowhere to run, eval has no key | `ci.yml` (no key, 8 gates) + `eval.yml` (`workflow_dispatch`, key-gated) | OWNER + ETL | **2 Jan** |
-| **T3** | ≤2% is unmeasurable at n=80 | Choose (a) restate the bound, (b) 183-judgement audit, or (c) sequential stop. Publish CIs beside every number | EVAL | **9 Jan** |
-| **T7** | ODC-By §4.2 specified, undone, repo public | Artifact + `data/LICENSE-ODC-BY-1.0.txt` + README notice + in-DB row in **one commit**; CI asserts all four; `/health` exposes the notice | OWNER | **16 Jan** |
-| **T4** | P2's gold rows are unfrozen or circular | Independent reader over `all_matches.csv`, written by the non-ETL engineer; literal gold values; blocking diff | EVAL | **16 Jan** |
-| **T5** | `phase` wrong for reduced-overs innings | `innings.is_reduced` + balls/overs bowled · fifth validation check · glossary wording · D/L gold question · the two extra ETL traps | ETL | **23 Jan** |
+Every row names the **task id** that lands the mitigation, or says *owner action* where no task can.
+03 §5.4 holds the same mapping, generated from the same task list.
 
-Fast-follow (within 30 days of launch): **T9** attribute error budget and refusal behaviour · **T10**
-build trigger and gunzip layer. Track: **T11** ablation budget.
+| # | Risk, in one line | Mitigation | Lands in (task id) | Owner | Due |
+|---|---|---|---|---|---|
+| **T8** | Nobody owns the eval | Name one EVAL owner; budget ₹4,000–12,000 for a second annotator; run K4's 30-question agreement test | **EVAL-10** (the test; `EVAL-6` depends on it) · **owner action** (the name, the money, the protected time) | OWNER | **22 Dec** |
+| **T2** | Leaked keys, public repo, open endpoint | Rotate · restrict to the Generative Language API · usage alert · blank-secret becomes a hard refusal · per-IP limit · secret scanner in CI | **owner action** (rotation, restriction, alert) · **CI-1** (the `AIzaSy` guard) | OWNER | **23 Dec** |
+| **T6** | Corpus v2 is the schedule | Author and **time** 10 pairs end to end; publish the hours; decide staged (40) vs big-bang (120–180) | **COR-3** (five pairs + the measured cost per pair, with a lead go/no-go before the other 23 shards) | RET | **29 Dec** (timing) · 9 Jan (decision) |
+| **T1** | Gates have nowhere to run, eval has no key | `ci.yml` (no key, 8 gates) + `eval.yml` (`workflow_dispatch`, key-gated) | **CI-1** · **CI-2** · **CI-3** · **EVAL-9** (the key-gated runner `eval.yml` invokes) · **G-0** (the owner's first push) | OWNER + ETL | **2 Jan** |
+| **T3** | ≤2% is unmeasurable at n=80 | Option (a): publish the observed count with its exact 95% upper bound; print CIs beside every number | **EVAL-1** (the scorer) · **EVAL-6** (README) · **GATE-B** + M7's exit criterion · mirrored in `01` nfr-1 and `00` KR1 | EVAL | **9 Jan** |
+| **T7** | ODC-By §4.2 specified, undone, repo public | Artifact + licence text + README notice + in-DB row in **one commit**; a grep asserts every carrier; `/health` exposes the notice | **DB-1** (licence text + provenance row) · **DOC-4** (README notice + the 02 §9 grep) · **DB-6** (the UI notice and its `<footer>`) · **G-3** (the four-carrier check once every carrier exists) | OWNER | **16 Jan** |
+| **T4** | P2's gold rows are unfrozen or circular | Independent reader over `all_matches.csv`, written by the non-ETL engineer; literal gold values; blocking diff | **EVAL-5** (authored behind the frozen DDL) · **EVAL-7** (fills the rows post-swap) · **G-1** (the lead's independent re-derivation) | EVAL | **16 Jan** |
+| **T5** | `phase` wrong for reduced-overs innings | `innings.is_reduced` + balls/overs bowled · fifth validation check · glossary wording · D/L gold question · the two extra ETL traps | **ETL-3** (the columns, before ETL-11's rollups) · **ETL-12** (the fifth axis) · **CI-3** (it reaches CI) · **PRM-2** (glossary wording) · **COR-EDG-1** (the D/L gold question) | ETL | **23 Jan** |
+
+Fast-follow (within 30 days of launch): **T9** attribute error budget and refusal behaviour
+(**ETL-9**, **PRM-4**, **PRM-6**) · **T10** build trigger and gunzip layer (**DB-2**, **DB-4**) ·
+**P1**'s timing half, the prebuilt index dump (**RET-5**, `06` **LLM-7**). Track: **T11** ablation
+budget (**EVAL-9**'s cache, **GATE-B**'s ordering).
+
+**Three mitigations have no task and cannot get one here**, and they are named rather than implied: key
+rotation and restriction (T2), naming and funding the eval annotator (T8), and the `/health` ping on page
+load that NFR-8 requires (03 §10 D-7 — `05` owns `src/`). The first two are HANDOFF §3 owner actions; the
+third needs `05`'s owner to accept it.
 
 **Sequencing note.** Six of the eight land in the first three weeks and five of them cost under a day
 each. The expensive ones — T5 and T6 — are expensive because they are *the work*, not because they are
@@ -931,7 +1020,10 @@ are first.
 - E6 **before** P3's questions are written (abstention must be a field before it is scored).
 - E3 **before** T6's pairs are authored (the glossary is reviewed before 150 pairs inherit it).
 - E1 **before** `embedding_dimensions` is treated as a free lever.
-- T5's schema additions **before** the rollups are built (they roll up by phase).
+- T5's schema additions **before** the rollups are built (they roll up by phase) — encoded as
+  ETL-3 → ETL-11 in the task graph.
+- T8's agreement test **before** the gold-set freeze — encoded as EVAL-10 → EVAL-6.
+- EVAL-9 (the prediction runner) **before** G-4 and GATE-B, which score the file it writes.
 
 ---
 
@@ -947,7 +1039,7 @@ whole point of the exercise.
 | **3** | **Deploy `HEAD` unchanged to Render and read the memory graph** | **1 h** | steady-state RSS exceeds ~330 MB *with today's* 12.79 MB database | >330 MB today → the host, not the schema, is the binding constraint; re-open E2 before week 2 |
 | **4** | **Restate the accuracy gate in a measurable form** | **1 h** (the statistics are in §T3) | — (already established) | if the 2% claim is kept on n=80, the published number is not defensible |
 | **5** | **Hand-compute 3 P2 gold answers with an independent reader** | **½ day** | one answer takes >90 min | >90 min → cut P2 to 10 questions and widen P1 |
-| 6 | Read the actual Gemini free-tier RPM/RPD from the AI Studio console, by hand | **5 min** | RPD < ~400 | the ablation matrix becomes a one-configuration run |
+| 6 | **Measure Groq's real TPM and the real tokens per question** on the first deploy (`06` LLM-6 + EVAL-9's counters). *The old row here — "read the Gemini RPM/RPD from the AI Studio console by hand" — is struck: the 2026-12-18 decision moved chat to Groq, so that number no longer governs anything, and the one that does cannot be read from a console* | **1 deploy** | measured tokens/question materially above ~9,700, or TPM materially below ~8,000 | below budget → the stuffed block shrinks again (PRM-7), `RAG_K` drops, and the published questions/day ceiling falls; the ablation matrix becomes a one-configuration run either way |
 | 7 | Recruit one cricket reviewer for the glossary (E3) | ½ day of theirs | nobody is available | ship the glossary with every denominator shown in the UI, so users can audit what we could not |
 
 Notice what is **not** on this list: measuring the 0.1-CPU penalty. The design calls it *"the cheapest
@@ -1016,8 +1108,13 @@ Specifically holding up:
 
 - **Anything about Render's real behaviour** — memory, CPU penalty, wake time, build minutes. No
   deployment exists (E1). The 10× penalty is an assumption and the design says so.
-- **Gemini free-tier RPM/RPD.** The rate-limit page returns 403 to automated clients. Every call-budget
-  number in §T11 is conditional (rank 6 closes it in five minutes, by hand, in a browser).
+- **Every published provider limit, on both providers.** Groq's ~8K tokens/min, ~200K tokens/day and
+  ~1,000 requests/day, and Gemini's ~20 requests/day/model/project, are **vendor-doc figures carried from
+  the provider research — not one of them has been measured here**, because no valid key exists. Every
+  token-budget number in §T11, in `01` §6.6 and §6.8, and in PRM-5's CI ceiling inherits that caveat.
+  (The old form of this bullet — "the Gemini rate-limit page 403s automated clients" — is closed by the
+  2026-12-18 decision rather than by measurement: Gemini is no longer the chat budget. What replaced it
+  is not readable from a console at all; it needs one deploy, `06` LLM-6.)
 - **Whether the economy/average error generalises past the three bowlers measured.** Three is enough to
   establish it is systematic, not enough to size it.
 - **The accuracy *outcome*.** No key exists, so no end-to-end answer has ever been produced by this
