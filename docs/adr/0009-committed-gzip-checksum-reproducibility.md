@@ -17,7 +17,9 @@ Separately, "the pipeline is reproducible" needs a definition precise enough to 
 
 ## Decision Drivers
 
-- No build-time network dependency: a deploy must not depend on a volunteer-run site being up.
+- No build-time network dependency: a deploy must not depend on a volunteer-run site being up. **This
+  now extends to the raw input too** — `data/raw/cricsheet/2026-12-17/` (7.7 MB) is committed, so the
+  ETL itself runs offline and two builds months apart read identical bytes.
 - No runtime download and no build-at-container-start: rebuilding on 0.1 CPU while a user waits is not
   a design.
 - A reproducibility claim that is *testable* and does not produce false failures.
@@ -63,7 +65,7 @@ process **never** imports:
 
 | Stage | What happens | Contract |
 |---|---|---|
-| **extract** | Conditional `GET`; verify SHA-256 against the manifest; expand into its own empty directory | A 304 ends the run in one request |
+| **extract** | Default: verify the **committed snapshot** at `data/raw/cricsheet/<date>/` against its `SHA256SUMS`, expand into the gitignored `data/work/cricsheet/extract`. Refresh path only: conditional `GET`, landing a **new dated snapshot directory** | Offline and deterministic by default; a 304 ends a refresh run in one request |
 | **stage** | One `csv.reader` **generator** per source; nothing materialised | 36 MB peak RSS vs **485 MB** materialised |
 | **transform** | Pure functions: season label → `season_year`, over/ball split, `phase`, derived flags, ISO dates | Deterministic; no timestamps, no `AUTOINCREMENT` |
 | **load** | `executemany` into a **new** file | 295,732 rows in 1.2 s |
@@ -75,9 +77,10 @@ process **never** imports:
 - *Completeness* — 295,732 deliveries, 1,243 matches, 2,514 innings, 401,738 total runs.
 - *Uniqueness* — primary keys; no orphan ball-level rows; **no two legacy names mapping to one
   player**.
-- *Validity* — **dates are ISO-8601**; all 60 raw venue strings map to one of 36 ids; all 19 team
-  strings map to a franchise; every striker, non-striker and bowler appears in that match's squad
-  (measured 0 violations).
+- *Validity* — **dates are ISO-8601**; all **41 info-file venue strings** map to one of 36 registry ids
+  (measured 0 registry-absent); all **19 team strings** map to one of **15** franchises; every striker,
+  non-striker and bowler appears in that match's squad (measured 0 violations); and no `player_alias`
+  row names someone who appears only as an umpire or match referee.
 - *Consistency* — rollup totals equal fact totals; plus the 2008–2016 cross-check against the legacy
   database (ADR-0011).
 
@@ -100,7 +103,8 @@ what anyone actually wants, and it does not fail when a SQLite minor version rea
 
 ### Positive
 
-- `git clone` + `docker build` reproduces the deployment with no credentials and no network.
+- `git clone` + `docker build` reproduces the deployment with no credentials and no network — **and so
+  does the ETL**, because its input is committed beside the artifact rather than fetched.
 - A failed validation leaves the **previous** artifact published; a bad build cannot reach users.
 - Rollback is one env var: the new database is a **new file**, `WICKETWISE_DB_PATH` selects it, the
   legacy file stays tracked for one release, and **nothing is migrated in place** — so the rollback
@@ -108,17 +112,21 @@ what anyone actually wants, and it does not fail when a SQLite minor version rea
 
 ### Negative
 
-- ~9 MB of permanent history per refresh.
+- **~16.7 MB of permanent history per refresh** — the 8.91 MB artifact **plus** the 7.7 MB committed
+  raw snapshot (`ipl_csv2.zip` + `people.csv` + `LICENSE.txt` + `SHA256SUMS`) that a reproducible,
+  network-free build requires. The earlier ~9 MB figure counted the artifact alone.
 - Indexes must be rebuilt at image build (0.33 s) because they are deliberately not shipped — each
   `delivery` index is 2.7–4.8 MB of derived bytes.
 - ODC-By **§4.2** applies because the database itself is conveyed: the licence text and intact notices
   must ship beside the artifact (`LICENSE` next to `data/wicketwise.db.gz`), *in addition to* the
-  §4.3 attribution notice on published answers.
+  §4.3 attribution notice on published answers. It applies to the **committed raw snapshot** for the
+  same reason, which `data/raw/cricsheet/2026-12-17/LICENSE.txt` already satisfies.
 
 ### Risks
 
 - **Escalation trigger, stated rather than discovered**: move to a GitHub Release asset when committed
-  artifact history exceeds **100 MB**, or when refreshes become more frequent than twice a year.
+  data history exceeds **100 MB**, or when refreshes become more frequent than twice a year. At 16.7 MB
+  per refresh that trigger arrives at the **6th** refresh — roughly year 3 at twice a year, not year 11.
 - `/health` must report `pipeline_version` and `schema_version`, and the process must **refuse to
   serve** a database whose expected tables are absent or whose version disagrees with the corpus —
   otherwise a deploy mismatch is inferred rather than seen.

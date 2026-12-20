@@ -3,6 +3,9 @@
 **Status**: Proposed
 **Date**: 2026-12-18
 **Area**: rag / retrieval
+**Premise amended by**: [ADR-0013](0013-llm-provider-groq-primary-gemini-embeddings.md) — stuffed
+context is now charged against a **token-per-minute** budget, and embeddings against a **~20
+requests/day** quota. The indexing decision stands; the stuffing *volume* does not.
 
 ## Context
 
@@ -12,8 +15,13 @@ notes, player/franchise/venue aliases, per-match narratives (1,243), per-player-
 (3,343), and 295,732 deliveries.
 
 Every document in a vector index costs three things on this deployment: embedding API calls at build
-time (RPM is the binding limit), resident RAM (measured ~28 KB/doc in `InMemoryVectorStore`), and
-query latency (measured ~11 µs/doc for brute-force cosine, ×10 on 0.1 CPU).
+time, resident RAM (measured ~28 KB/doc in `InMemoryVectorStore`), and query latency (measured ~11
+µs/doc for brute-force cosine, ×10 on 0.1 CPU).
+
+Under ADR-0013 the embedding budget is **~20 requests per day, per model, per Cloud project** on a free
+Gemini key. Build-time embedding is fine — the index is fingerprinted and cached, so it costs a handful
+of calls per deploy — but the **per-question `embed_query` round trip is not**: at one per cold
+question it supports ~20 distinct questions/day against the capacity plan's 300.
 
 So the design question is not "what could we index" but **"what must be indexed, because nothing
 cheaper works?"**
@@ -51,11 +59,11 @@ that answers it. 120–180 of them.**
 | Document type | Count | Treatment | Why |
 |---|---:|---|---|
 | NL→SQL pairs | 120–180 | **Indexed** (hybrid, k=4) | The only place user phrasing genuinely diverges from every indexed token |
-| Whole schema | 14 tables | **Stuffed** | 981 tok — it fits (ADR-0006) |
+| Whole schema | 17 tables rendered (of 18) | **Stuffed** | ~981 tok measured over a 14-table list — a lower bound, re-measure (ADR-0006) |
 | Glossary (metric + formula + SQL fragment) | ~30 | **Stuffed** | ~2,400 tok; retrieving it would spend an embed round trip to save tokens we already have |
 | Table/column docs | 14 | **Stuffed** | ~1,540 tok; column semantics `PRAGMA` cannot express |
 | Coverage notes | ~10 | **Stuffed** | ~1,400 tok; the honesty layer |
-| Player / franchise / venue aliases | 964 / 11 / 36 | **SQL dimensions + lexical resolver** | 40/40 top-1 at zero embedding calls; fails *legibly* |
+| Player / franchise / venue aliases | **812 / 15 / 36** | **SQL dimensions + lexical resolver** | 40/40 top-1 over the 812-name squad universe, at zero embedding calls; fails *legibly* |
 | Match / player-season narratives | 1,243 / 3,343 | **Out of scope** | 205 MB, 826 ms/query; a second product |
 | Deliveries | 295,732 | **Never** | ADR-0008 |
 
@@ -72,6 +80,13 @@ intent tags travel in `Document.metadata` and are rendered into the prompt *afte
 **Retrieval is hybrid**: a dense leg (`gemini-embedding-001` @ 768 dims) fused with a lexical leg by
 **reciprocal rank fusion at `doc_id` level**, then a metadata pre-filter from the entity ids the
 resolver already produced, `k=4`.
+
+**The dense leg is best-effort; the lexical leg is the floor.** Because the embedding quota is ~20
+requests/day (above), **on a 429, timeout or outage the retriever runs the lexical leg alone and RRF
+fuses one leg** — the question is answered, flagged `retrieval=lexical-only` for the recall metric, and
+never failed. A 512-entry `embed_query` LRU absorbs repeats but cannot create quota. This is survivable
+only because this ADR's own argument is that the *discriminating* tokens here are exact and rare, which
+is the lexical leg's strength; what degrades is the paraphrase recall the dense leg was added for.
 
 ## Rationale
 
@@ -107,12 +122,25 @@ table docs (~1,540) + coverage (~1,400) + k=4 pairs (3,088) + resolved entity hi
 
 ### Negative
 
-- The stuffed corpora are paid on every question. ~5,340 tokens of glossary + docs + coverage.
+- The stuffed corpora are paid on every question — and under ADR-0013's ~8K TPM they **no longer fit
+  at full size**. ~5,340 tokens of glossary + docs + coverage must come down to ~1,700 so that
+  `sql_generation` plus a repair attempt stays inside one minute's budget (DESIGN.md §3). **This is a
+  real retreat from "stuff everything", and the trim is unargued detail until it is authored:** the
+  glossary keeps the metrics the corpus actually uses, table docs keep the fact table and the rollups,
+  coverage keeps the window and the handedness caveat.
+- **Retrieving the glossary instead of stuffing it is now genuinely arguable**, where it was not when
+  tokens were free — but it would cost a second embed round trip against a 20/day quota, which is the
+  scarcer resource. Rejected for that reason, not because tokens are cheap.
 - Hand-written paraphrases are authoring work, and they are the lever to pull if recall@4 is weak.
 - Narrative questions (fr-8) stay unanswerable.
 
 ### Risks
 
+- **The dense leg may be unavailable most of the day.** 20 embedding requests against 300 questions
+  means the lexical-only path is the *common* path, not the exception, unless the dense leg moves to a
+  provider with a free embedding endpoint (Cloudflare `bge-m3`) or a pre-embedded canonical query bank
+  is built. Neither is decided here. **Measure hybrid vs lexical-only in the ablation — it now measures
+  the normal case.**
 - **A bare multi-term FTS5 `MATCH` is an implicit AND and returns silent zero recall.** Measured:
   `death overs economy since 2020` returns **0 hits** conjunctively and 2 with an OR rewrite. A hybrid
   leg with this bug contributes nothing and *looks like it is working*. **A fixture test asserting
@@ -123,8 +151,11 @@ table docs (~1,540) + coverage (~1,400) + k=4 pairs (3,088) + resolved entity hi
 ## Implementation Notes
 
 - Keep the content fingerprint `sha256(embedding class ‖ model ‖ dims ‖ every doc id/text/metadata)`,
-  but **split the cache per corpus** so one new glossary line does not re-embed the pairs. Pre-warm at
-  image build. Add a bounded 512-entry `embed_query` LRU (≈1.5 MB).
+  but **split the cache per corpus** so one new glossary line does not re-embed the pairs. Add a
+  bounded 512-entry `embed_query` LRU (≈1.5 MB). **Pre-warming at image build is a task, not a
+  property** — `python_backend/Dockerfile` has no such step today, and a build-time pre-warm needs an
+  embedding credential that Render's `sync: false` runtime secrets do not supply to the build. See
+  DESIGN.md §Operations for the two credential paths.
 - Corpus v2 intent buckets: 25 batting, 25 bowling, 20 phase/venue/season, 15 matchup, 15
   match/result, 10 super-over & DLS edge cases, **10 top-N with `LIMIT` and window functions** — the
   current corpus teaches **zero** `LIMIT`, **zero** window functions, **zero** `LIKE` and **zero**
@@ -136,6 +167,8 @@ table docs (~1,540) + coverage (~1,400) + k=4 pairs (3,088) + resolved entity hi
 
 ## Related Decisions
 
+- [ADR-0013](0013-llm-provider-groq-primary-gemini-embeddings.md) — **the provider decision that
+  re-opened this ADR's stuffing volume and capped the embedding budget**
 - [ADR-0006](0006-delete-table-selection-stuff-whole-schema.md) — the calls this decision spends
 - [ADR-0008](0008-facts-stay-in-sql-never-embedded.md) — the line this decision does not cross
 - [ADR-0010](0010-retrieval-index-outside-llm-facing-database.md) — where the lexical leg lives

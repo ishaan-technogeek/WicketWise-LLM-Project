@@ -1,6 +1,11 @@
 # ADR-0001: Cricsheet is the single source of truth for match and ball-by-ball facts
 
-**Status**: Accepted
+**Status**: Accepted (direction) — **not implemented.** The owner has accepted Cricsheet as the source,
+but the app still serves the legacy 2008–2016 `python_backend/wicketwise.db`, and the data/RAG plan this
+ADR belongs to is **awaiting owner approval** (`HANDOFF` §1). Plain `Accepted` would claim this ADR is
+either implemented or restates something that is — neither is true — and would make it immutable, which
+would foreclose the very source question the plan asks the owner to review. ADR-0008 is the only ADR in
+this set that earns plain `Accepted`.
 **Date**: 2026-12-18
 **Area**: data
 **Supersedes**: the implicit "whatever Kaggle export shipped" source of the legacy `wicketwise.db`
@@ -20,7 +25,9 @@ schema and every eval question bind to it.
 
 - **Coverage** through the 2026 season, at ball granularity.
 - **A licence that permits redistributing a derived database**, because ADR-0009 commits one.
-- **Stable identifiers** — a name string is not an identity (967 name strings map to 964 people).
+- **Stable identifiers** — a name string is not an identity (967 name strings map to 964 registry ids).
+  Note that the registry is **not** a player registry: 148 of those ids are umpires and match referees,
+  so the `player` dimension is the 812-name squad universe (DESIGN.md §Identity, ADR-0005).
 - **A refresh that is detectable and reproducible**, not a manual re-download.
 - **No scraping**, no credit card, no auth-gated download in CI.
 
@@ -86,7 +93,7 @@ and marks the rest `'Unknown'`.
 ### Negative
 
 - Batter handedness and bowling style are **lost relative to the legacy database** unless ported;
-  measured ceiling is 461 of 964 players (ADR-0012), leaving 41% of post-2016 deliveries with no
+  measured ceiling is 461 of the 812 squad players (ADR-0012), leaving 41% of post-2016 deliveries with no
   handedness. The matchup feature (fr-7) stays a stretch goal.
 - ODC-By imposes **two** obligations, not one: §4.3 attribution on published answers, and §4.2 —
   because we convey the database itself — the licence text and intact notices beside the artifact.

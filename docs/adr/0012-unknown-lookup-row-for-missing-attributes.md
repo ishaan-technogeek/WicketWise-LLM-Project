@@ -29,7 +29,7 @@ by the stated method.
 - **Pros**: conventional.
 - **Cons**: the row silently **disappears from the answer**. Today the exposure looks tiny — measured,
   an `INNER JOIN` drops 1 of 331 bowlers and 7 of 136,590 deliveries — but it scales with the gap: at
-  503 unknown players it would silently delete half the population.
+  ~351 unknown players (812 − 461) it would silently delete 43% of the population.
 
 ### Option 2: `NULL` for unknown, with `LEFT JOIN` discipline in every generated query
 
@@ -49,8 +49,10 @@ by the stated method.
 Player rows point at it rather than carrying `NULL`.** Every player row also carries `attr_source
 NOT NULL` and `appearances NOT NULL`.
 
-**Scope of the attribute port, corrected against evidence:** the measured ceiling is **461 of 964
-players** — 467 of the 469 legacy names resolve, but 6 collide (`Rohit Sharma` *and* `Raman Sharma` →
+**Scope of the attribute port, corrected against evidence:** the measured ceiling is **461 of 812
+players (56.8%)** — the denominator is the **squad universe**, not the 964 `registry,people` ids, 148
+of which are umpires and match referees who do not belong in `player` at all (DESIGN.md §Identity).
+467 of the 469 legacy names resolve, but 6 collide (`Rohit Sharma` *and* `Raman Sharma` →
 `RG Sharma`), so 461 rows port behind a **reviewed override file**. Delivery-weighted batting-hand
 coverage lands at **77.9% overall — 99.8% pre-2016 but only 59.1% post-2016**, so **41% of modern
 deliveries have no handedness**. Budget days, not hours.
@@ -84,7 +86,7 @@ database**, not only detect collisions (ADR-0011).
 
 - `'Unknown'` is a value the model can group by and report as a category. Mitigation: the stuffed
   coverage notes (~1,400 tok, ADR-0007) say so explicitly, in every prompt.
-- 503 players have no handedness at all, so matchup questions about modern players cannot be answered
+- ~351 players have no handedness at all, so matchup questions about modern players cannot be answered
   — only *refused clearly*.
 
 ### Risks

@@ -24,7 +24,10 @@ identifiers.
 - **Pros**: one streaming pass, one file handle.
 - **Cons**: carries **no match metadata whatsoever**. Toss, city, officials, result method and D/L,
   eliminator, player-of-match, target, super-over markers, 27,909 squad rows, and **the archive's
-  only stable identifiers** (964 people, 36 venues) exist *solely* in the info files. Without them
+  only stable identifiers** (964 `registry,people` ids and 36 venue ids — note that 148 of the people
+  are umpires and match referees, so the `player` dimension is the 812-name squad universe, and the 36
+  venue ids come from 41 info-file names, not from the 60 delivery-row spellings; DESIGN.md §Identity)
+  exist *solely* in the info files. Without them
   the pipeline falls back to string matching for identity.
 
 ### Option 2: Per-match `<id>.csv` files only

@@ -5,6 +5,14 @@ by throwaway spikes in `/tmp/wicketwise-spike/model-first/` (`scripts/build_mode
 `build_modelfirst_intkeys.py`, `bench_modelfirst.py`), run with `python -I`, offline, no API key.
 Timings are Apple M4 Pro — Render free is 0.1 CPU, so treat them as **ratios, not SLOs** (assume 5–10×).
 
+> **Entity counts superseded.** This candidate predates the one-definition-per-entity reconciliation in
+> [`../DESIGN.md`](../DESIGN.md) §Identity. The authoritative counts are **812 players** (the squad
+> universe — the 964 `registry,people` ids include 148 umpires and match referees), **15 franchises**
+> (19 team strings − 4 rename pairs), **36 venues** (from 41 info-file registry names; 42 further
+> delivery-row spellings need a reviewed `venues.csv`). Where the text below says 964, 11, 45 or
+> "60 → 36 in the registry", read §Identity instead. The candidate is kept unedited as a record of the
+> alternative that was weighed.
+
 ## Thesis
 
 The accuracy problem is a **modelling** problem, not a data-volume problem. Today the LLM must

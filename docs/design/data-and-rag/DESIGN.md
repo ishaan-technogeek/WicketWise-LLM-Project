@@ -99,12 +99,20 @@ imports.
 
 | Stage | What happens | Contract |
 |---|---|---|
-| **extract** | Conditional `GET`; verify SHA-256 against the manifest; expand into its own empty directory | A 304 ends the run in one request |
+| **extract** | Default: verify the **committed snapshot** at `data/raw/cricsheet/<date>/` against its `SHA256SUMS` and expand into the gitignored `data/work/cricsheet/extract`. Refresh path only: conditional `GET`, which *produces* a new dated snapshot directory | Offline and deterministic by default; a 304 ends a refresh run in one request |
 | **stage** | One `csv.reader` **generator** per source; nothing materialised | 36 MB peak RSS vs **485 MB** materialised **[M-prior]**, which does not fit the box at all |
 | **transform** | Pure functions: season label → `season_year`, over/ball split, `phase`, the derived semantic flags, ISO dates | Deterministic; no timestamps, no `AUTOINCREMENT` |
 | **load** | `executemany` into a **new** file | 295,732 rows in 1.2 s **[M-prior]** |
 | **validate** | The four-axis gate below, fail-closed | Non-zero exit **deletes the candidate file**; the previous artifact stays published |
 | **publish** | `os.replace()` (atomic within a filesystem), then `gzip -9` | 39.53 MB → 8.91 MB **[M-prior]** |
+
+**The raw input is committed, not fetched.** `data/raw/cricsheet/2026-12-17/` already holds
+`ipl_csv2.zip` (6,856,404 B) + `people.csv` (1,208,905 B) + `LICENSE.txt` + `SHA256SUMS` — **7.7 MB**
+— with the verify-and-extract procedure in `docs/HANDOFF.md` §5. The ETL consumes *that*, so a build
+needs no network at all and two builds six months apart read identical bytes. A refresh is the only
+step that touches cricsheet.org, and it lands a **new dated directory** beside the old one rather than
+overwriting it. ODC-By **§4.2** therefore applies to the committed raw zip as well as to the derived
+artifact, which the `LICENSE.txt` in that directory already satisfies.
 
 **Idempotency is a checksum contract, not a byte contract.** Same inputs ⇒ same *content*: the manifest
 records **row counts plus a per-table checksum over sorted rows**, and CI asserts on those. File bytes
@@ -116,9 +124,12 @@ gate would fail for a reason that has nothing to do with the data.
 - *Completeness* — 295,732 deliveries, 1,243 matches, 2,514 innings, 401,738 total runs.
 - *Uniqueness* — primary keys; no orphan ball-level rows; **no two legacy names mapping to one
   player** (see §Identity — this is the check that catches silent false attribution).
-- *Validity* — **dates are ISO-8601**; all 60 raw venue strings map to one of 36 ids; all 19 team
-  strings map to a franchise; every striker, non-striker and bowler appears in that match's squad
-  (measured 0 violations **[M-prior]**).
+- *Validity* — **dates are ISO-8601**; all **41 info-file venue strings** map to one of 36 registry ids
+  (mechanical — measured 0 registry-absent **[M]**); all **19 team strings** map to one of **15**
+  franchises; every striker, non-striker and bowler appears in that match's squad (measured 0
+  violations **[M-prior]**); and **no `player_alias` row names someone who appears only as an
+  umpire, TV umpire, reserve umpire or match referee** (see §Identity — the registry is not a player
+  registry).
 - *Consistency* — rollup totals equal fact totals; and the **2008–2016 cross-check against the legacy
   database** (577 matches, 6,727 wicket rows, 7,469 extras rows, deliveries within +8, runs within
   +53).
@@ -154,16 +165,36 @@ has a tiny, highly-overlapping vocabulary ("most runs", "best economy"), while t
 tokens are exact and rare — `death overs`, `super over`, `2016`, `at Chinnaswamy`, `vs`. Embeddings
 blur precisely the tokens that decide which worked example is right.
 
+**The dense leg is best-effort; the lexical leg is the floor.** This is forced, not chosen. The
+embedding provider is a Gemini free key whose quota is **~20 requests per day, per model, per Cloud
+project** (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`). The hot path costs **one
+`embed_query` round trip per cold question**, so the dense leg supports roughly **20 distinct
+questions/day** against the capacity table's 50 DAU × 6 q/day = **300 q/day** — a 15× shortfall that
+the 512-entry `embed_query` LRU only closes for *repeats*. The build-time index embedding is not the
+problem (a handful of calls per deploy, cached behind the content fingerprint); the per-request query
+embedding is.
+
+So the degradation rule is part of the design, not an afterthought: **on an embedding 429, timeout or
+outage, retrieval runs the lexical leg alone and RRF fuses one leg — the question is answered, flagged
+`retrieval=lexical-only` for the recall metric, never failed.** This is survivable precisely because
+§3's argument says the *discriminating* tokens here are exact and rare, which is the lexical leg's
+strength; what is lost is the paraphrase recall the dense leg was added for. Two ways to actually close
+the gap, neither adopted here because both reach outside this area: move the dense leg to a provider
+with a free embedding endpoint (Cloudflare Workers AI `bge-m3` is already in the provider research), or
+pre-embed a fixed bank of canonical queries at build time and nearest-match typed questions against it
+lexically. **The hybrid-vs-dense-only ablation in §Evaluation is now doing double duty** — it also
+measures what the fallback costs.
+
 **Everything else that looks like a document is stuffed, not retrieved:**
 
 | Document type | Count | Treatment | Why |
 |---|---:|---|---|
 | NL→SQL pairs | 120–180 | **Indexed** (hybrid, k=4) | The only place user phrasing genuinely diverges from every indexed token |
-| Whole schema | 14 tables | **Stuffed** | 981 tok **[M]** — it fits |
+| Whole schema | 17 tables (§Schema enumerates them) | **Stuffed** | ~981 tok **[M]**, measured over a 14-table rendering — a **lower bound**, see §Schema |
 | Glossary (metric + formula + SQL fragment) | ~30 | **Stuffed** | ~2,400 tok; retrieving it would spend an embed round trip to save tokens we already have |
 | Table/column docs | 14 | **Stuffed** | ~1,540 tok; column semantics `PRAGMA` cannot express |
 | Coverage notes | ~10 | **Stuffed** | ~1,400 tok; the honesty layer |
-| Player / franchise / venue aliases | 964 / 11 / 36 | **SQL dimensions + lexical resolver** | 40/40 top-1 at zero embedding calls **[M-prior]**; fails *legibly* |
+| Player / franchise / venue aliases | 812 / 15 / 36 | **SQL dimensions + lexical resolver** | 40/40 top-1 over the 812-name squad universe at zero embedding calls **[M-prior]**; fails *legibly* |
 | Match / player-season narratives | 1,243 / 3,343 | **Out of scope** | A second product; see §4 |
 | Deliveries | 295,732 | **Never** | See §4 |
 
@@ -173,6 +204,46 @@ tokens**, falling to ~8,500 once new pairs are the expected ~40% shorter. Agains
 against **81,000** if the pair corpus were stuffed whole, which is why retrieval stays. Every added
 token is schema truth, a metric denominator or a coverage caveat, which beats a 5th and 6th exemplar
 at ~770 tok each.
+
+#### The token budget, and why it now binds
+
+The provider decision accepted on 2026-12-18 (`docs/planning/06-llm-provider.md`) **inverts the
+constraint this design was first sized against.** Groq is primary for chat, and Groq's free limit on
+`openai/gpt-oss-120b` is **~8,000 tokens per minute** against ~1,000 requests per day. *Tokens per
+minute, not requests, is now the resource that runs out* — so an unbudgeted 9,700-token prompt spends
+more than a whole minute's allowance on a single call.
+
+| Call | Provider / model | Budget bucket | Tokens |
+|---|---|---|---:|
+| `sql_generation` | **Groq** `openai/gpt-oss-120b` | ~8K TPM | 9,700 → **target ≤6,000** |
+| SQL repair (0–1 per question) | **Groq** `openai/gpt-oss-120b` | same bucket | ~2,000 |
+| `result_formatting` / prose | **Groq** `llama-3.1-8b-instant` | **separate ~70K TPM bucket** | ~1,100 |
+| `embed_query` | **Gemini** `gemini-embedding-001` (new key, new project) | ~20 requests/**day** | n/a |
+| Fallback chat on 429/outage | **Gemini** `gemini-3.5-flash` | ~20 requests/day | — |
+
+Three consequences, all of which this design adopts:
+
+1. **Prose moves off the 120B model.** `result_formatting` goes to `llama-3.1-8b-instant`, whose 70K
+   TPM is a different bucket, so formatting never competes with SQL generation. This costs quality
+   only on prose, which is the one stage where quality is cheapest to give up.
+2. **The stuffed block must be trimmed to fit, which is a real retreat from "stuff everything".**
+   Keeping `sql_generation` plus one repair attempt inside 8,000 tok caps generation at ~6,000, and
+   schema (981) + k=4 pairs (3,088) + system/entity/question (~250) is already ~4,320. That leaves
+   **~1,700 tok for glossary + table docs + coverage, against the ~5,340 tok §3 asks for.** The
+   glossary trims to the metrics the corpus actually uses, table docs to the fact table and the
+   rollups, coverage to the window plus the handedness caveat — with the exact trim an implementation
+   task gated by the CI token assertion below.
+3. **Even trimmed, one question with a repair sits at roughly one minute's whole budget.** Two
+   questions inside the same minute will 429, and `MAX_CONCURRENT_PIPELINES=2` in `render.yaml` permits
+   exactly that. At the capacity table's 0.035 peak QPS (≈2 questions/minute) this is a *real,
+   user-visible* ceiling on a free tier, not a rounding error. It is **accepted and surfaced**: a TPM
+   429 renders as "busy — try again in a minute", never a 502, and the Gemini fallback at ~20
+   requests/day is a safety net rather than capacity.
+
+Note what this does *not* change: deleting table selection is still right. That stage saved ~1,038
+tokens and cost a chat call plus an embed call, so keeping it would leave generation at ~8,660 — still
+over budget — while spending from the request and embedding budgets too. The remedy is trimming
+stuffed context and splitting models, not restoring the stage (ADR-0006).
 
 ### 4. Why do ball-by-ball facts belong in SQL rather than a vector store?
 
@@ -269,6 +340,8 @@ Build-time is a separate band that never runs on Render: `cricsheet.org → ETL 
 | nfr-2 | latency | Every query shape the corpus teaches completes within `sql_timeout_ms=2000` on 0.1 CPU (assumed 10× penalty) |
 | nfr-3 | memory | Steady-state RSS ≤330 MB of 512 MB, including the vector index and its tmpfs dump — which is charged *twice* while loading |
 | nfr-4 | calls | No more LLM calls per question than today. **A design that adds a call must delete one** |
+| nfr-4b | **tokens/minute** | `sql_generation` + one repair attempt stay within Groq's **~8,000 TPM** on `openai/gpt-oss-120b`; prose stages run on the separate ~70K TPM bucket. **A TPM 429 degrades to a friendly retry, never a 502** |
+| nfr-4c | **embedding quota** | ≤1 `embed_query` per cold question against the Gemini free key's **~20 requests/day/model/project**, and retrieval **must answer with the lexical leg alone** when that quota or the endpoint is gone |
 | nfr-5 | reproducibility | Identical row counts and per-table checksums over sorted rows. File bytes explicitly **not** promised |
 | nfr-6 | build memory | ETL peak RSS ≤50 MB, and never inside the web process |
 | nfr-7 | integrity | The SQL guard's authorizer allowlist is **not widened**. No retrieval structure lives in the database the generated SQL reads |
@@ -307,14 +380,14 @@ narratives · captain/keeper flags, Man of the Series, Orange and Purple Cap as 
 
 | Metric | Value | Derivation |
 |---|---|---|
-| Read QPS | 0.0035 avg / 0.035 peak | 50 DAU × 6 q/day ÷ 86,400, peak ×10. One SQLite node sustains ~1,000 QPS → **28,800× headroom**. *Concurrency is not a constraint here* |
-| Whole-schema prompt | 2,021 → **981 tok** | Repo's own renderer: 8,085 → 3,926 chars **[M]**. The decisive comparison is today's 5-table selection at **983 tok** |
-| `sql_generation` prompt | 4,336 → **8,500–9,700 tok** | Components listed in §3 |
-| LLM calls per `/query` | 3–5 chat + 2 embed → **2 chat + 1 embed** | Deleting table selection removes one of each; `/h2h` saves double |
+| Read QPS | 0.0035 avg / 0.035 peak | 50 DAU × 6 q/day ÷ 86,400, peak ×10. One SQLite node sustains ~1,000 QPS → **28,800× headroom**. *SQLite concurrency is not a constraint here* — **the LLM provider's TPM is** (nfr-4b) |
+| Whole-schema prompt | 2,021 → **~981 tok** | Repo's own renderer: 8,085 → 3,926 chars **[M]**, via chars÷4 — **±15%**, and taken over a 14-table list where §Schema enumerates 17. **Not** decisive against the 5-table selection at 983 tok; see ADR-0006 |
+| `sql_generation` prompt | 4,336 → 9,700, **trimmed target ≤6,000 tok** | Components in §3. Must fit Groq's ~8K TPM alongside a ~2,000-tok repair (nfr-4b) |
+| LLM calls per `/query` | 3–5 chat + 2 embed → **2 chat + 1 embed** | Deleting table selection removes one of each; `/h2h` saves double. Split by provider: **1–2 Groq 120B (SQL + repair), 1 Groq 8B (prose), 1 Gemini embed** — §3 |
 | Hot-path query | 96.41 ms raw → **0.88 ms** rollup | Top-10 run scorers, min of 5 warm runs **[M]**. ≈8.8 ms at 10× against a 2,000 ms watchdog = **227× margin** |
 | Compatibility path, same shape | **458–491 ms** | ≈4.6–4.9 s at 10× **[M]** — the watchdog kills it |
 | Artifact | 39.53 MB raw / **8.91 MB** gz | vs 12.79 MB legacy at 2.2× fewer matches. Integer keys 39.53 vs text ids 49.82 MB (**23%**) |
-| Repository growth | ~9 MB/refresh, ~85 MB over 5 years | 1–2 refreshes/year. Indexes are **derived** → built in the Docker layer (0.33 s) |
+| Repository growth | **~16.7 MB/refresh**, ~85–170 MB over 5 years | 7.7 MB committed raw snapshot **+** 8.91 MB artifact, at 1–2 refreshes/year. The 100 MB escalation trigger arrives at the **6th** refresh (~year 3 at twice a year), not the 11th. Indexes are **derived** → built in the Docker layer (0.33 s) |
 | ETL peak RSS | **36 MB** streaming / 485 MB materialised | Streaming is not an optimisation, it is the only option |
 | Runtime RSS | **189–310 MB** of 512 (61% worst case) | 150–250 framework + 2–8 page cache + 20 index + 15–30 tmpfs dump + 2 LRU |
 | Vector index | 720 vectors = **2.11 MB** float32 / 19.7 MB in `InMemoryVectorStore` | 180 pairs × 4; under the ~1,500-vector ceiling where a float32 matrix becomes necessary |
@@ -348,7 +421,15 @@ Covered in §2 above. Three properties worth stating separately because they are
 
 ## Schema
 
-One fact, six dimensions, five materialised rollups, one provenance table. DDL sketch — the derived
+**Eighteen tables, enumerated once so the count stops drifting:** one fact (`delivery`); eleven
+dimensions and lookups (`match`, `innings`, `player`, `player_alias`, `official`, `batting_hand`,
+`bowling_style`, `franchise`, `team_name`, `venue`, `venue_name`); five materialised rollups
+(`agg_batting_innings`, `agg_bowling_innings`, `agg_innings_total`, `agg_batting_player_season`,
+`agg_bowling_player_season`); and `provenance`. `provenance` is **not rendered into the prompt** —
+generated SQL has no reason to read it — so **17 tables reach the schema context**, against the "14
+tables" the 981-token measurement was taken over. The three or four extra are small lookups, so the
+rendered figure is perhaps ~1,080 tok rather than 981 — **but it has not been re-measured, and it must
+be, over this exact list, before the CI threshold is set** (§Evaluation). DDL sketch — the derived
 columns **are** the semantic layer:
 
 ```sql
@@ -373,13 +454,16 @@ match(match_id PK, cricsheet_match_id, season_year, season_label, start_date /*I
       result_kind, win_margin, win_by, method, player_of_match_id, target_runs, target_overs,
       match_number, had_super_over)
 innings(match_id, innings_no PK, batting_team_id, bowling_team_id, is_super_over)
-player(player_id PK, cricsheet_id UNIQUE, scorecard_name, full_name,
+player(player_id PK, cricsheet_id UNIQUE, scorecard_name, full_name,   -- 812 squad members, NOT 964
        batting_hand_id -> batting_hand, bowling_style_id -> bowling_style,   -- 'Unknown' ROW, never NULL
        birth_date, key_cricinfo, attr_source NOT NULL, appearances NOT NULL)
 player_alias(alias PK, player_id, alias_kind)
+official(official_id PK, cricsheet_id UNIQUE, name)   -- 148 umpires/referees, kept OUT of `player`
+batting_hand(batting_hand_id PK, label)   bowling_style(bowling_style_id PK, label)  -- 'Unknown' rows
 franchise(franchise_id PK, name, short_name)
-team_name(team_name PK, franchise_id, first_season, last_season)   -- 19 strings -> 11 franchises
-venue(venue_id PK, venue_name, city)   venue_name(raw_name PK, venue_id)  -- 60 -> 36
+team_name(team_name PK, franchise_id, first_season, last_season)   -- 19 strings -> 15 franchises
+venue(venue_id PK, venue_name, city)      -- 36 registry ids, from 41 info-file names
+venue_name(raw_name PK, venue_id, source) -- 41 registry-derived + 42 reviewed delivery-row spellings
 provenance(artifact PK, url, last_modified, bytes, sha256, fetched_at,
            pipeline_version, schema_version, row_counts_json, table_checksums_json)
 
@@ -399,8 +483,14 @@ Four decisions settled by measurement:
 
 Both ball-numbering schemes are stored: they differ on **35,647 rows (12.1%)** and neither can be
 reconstructed from the other. `season_year` sits beside `season_label` because three labels are
-split-year. The delivery row's `venue` string is **dropped** — it disagrees with the match's own info
-file in **845 of 1,243 matches (68%)** — so venue comes from `match.venue_id` alone.
+split-year. The delivery row's `venue` string is **dropped from the fact** — it disagrees with the
+match's own info file in **845 of 1,243 matches (68%)** — so venue comes from `match.venue_id` alone.
+It is **not** discarded from the pipeline: those 60 strings are the audit input to `venue_name`, which
+is why that table carries a `source` column distinguishing the 41 mechanically-derived registry names
+from the 42 that need review (§Identity).
+
+The `delivery` primary key is unique over all 295,732 rows — **0 duplicate keys, measured [M]** — which
+is what makes `WITHOUT ROWID` safe rather than hopeful.
 
 Index bytes are **derived**: each `delivery` index costs 2.7–4.8 MB and everything off the fact is
 ≤0.3 MB, so the artifact is committed index-free and the indexes are built in the Docker layer in
@@ -410,8 +500,34 @@ Index bytes are **derived**: each `delivery` index costs 2.7–4.8 MB and everyt
 
 ## Identity, aliases, enrichment
 
-**Players.** The Cricsheet `registry,people` id is the identity; the scorecard name is **not** — 967
-name strings map to 964 people, and Cricsheet's own `Arshad Khan (2)` shows its collision handling.
+**One definition per entity, derived here and referenced everywhere else.** Earlier drafts and the
+candidates circulate 964/812 players, 11/15 franchises and 36/45/60 venues; the counts below are the
+only ones this design uses, and each is measured over `data/work/cricsheet/extract` **[M]**.
+
+| Entity | Count | Derivation |
+|---|---:|---|
+| `player` | **812** | distinct names appearing on a squad line (`info,player`). 819 if the 7 registry players with no squad line are kept |
+| `official` | **151**, of which **148** are official-only | registry names appearing as umpire / TV umpire / reserve umpire / match referee. **3 are also squad members** — ex-players who now officiate — so the two dimensions legitimately overlap and the gate is "no alias for an *official-only* person", not "no person in both" |
+| `franchise` | **15** | 19 team strings − 4 rename pairs |
+| `venue` | **36** | distinct `registry,venues` ids, from 41 info-file names |
+| `venue_name` | **83** | 41 registry-derived names + 42 delivery-row spellings absent from the registry |
+
+**Players — and why 964 is the wrong number.** The Cricsheet `registry,people` id is the identity; the
+scorecard name is **not** — 967 name strings map to 964 ids, and Cricsheet's own `Arshad Khan (2)` shows
+its collision handling. But **`registry,people` is not a player registry.** Measured: **155 of the 967
+names never appear on a squad line, and 148 of those are umpires and match referees** (119 umpire names
+and 32 referee names — 151 distinct officials, all present in the registry, 3 of whom are also squad
+members and so legitimately appear in both dimensions); the remaining 7 are players with no
+squad line (`AV Wankhade`, `B Aparajith`, `JM Cox`, `Milind Kumar`, `Sonu Yadav`, `Subhransu
+Senapati`, `Tanay Thyagarajan`).
+
+Building `player` and `player_alias` at 964 would therefore put **match officials into the player
+dimension and into the lexical resolver's alias table** — so *"how many runs did Nitin Menon score"*
+would resolve to an umpire and return 0 instead of failing legibly, which is precisely the property
+this design sells. So **`player` is the squad universe (812), officials go in their own `official`
+dimension, and the validity gate asserts that no `player_alias` row names an official-only person.**
+The resolver's measured 40/40 top-1 was itself taken over the 812-name universe, not over 964.
+
 Resolution at query time is **lexical, not vector**: accent folding, particle-aware surname parsing,
 **initials-as-prefix** matching (`R` ⊂ `RG Sharma`) and an appearance-count prior. Measured 40/40
 top-1 on the gold set at zero embedding calls **[M-prior]**, and it fails *legibly* — a 2–3 candidate
@@ -419,19 +535,41 @@ set becomes a disambiguation question, where a cosine score of 0.83 does not. Th
 what moved it from 95% to 100%: a user types *first given name + surname*, so the query yields one
 initial while Cricsheet carries all of them.
 
-**Franchises.** There is **no team registry anywhere in the archive**, so the ETL owns team identity,
-from uncopyrightable facts: 19 strings → 11 franchises with explicit rename boundaries (Daredevils →
-Capitals 2019, Kings XI → Punjab Kings 2021, Bangalore → Bengaluru 2024, Supergiant(s)). Deccan
-Chargers and Sunrisers Hyderabad stay **distinct**.
+**Franchises — 19 strings → 15, not 11.** There is **no team registry anywhere in the archive**, so the
+ETL owns team identity, from uncopyrightable facts. The 19 measured strings resolve to 15 franchises
+once the four rename pairs are merged and Deccan is kept distinct from Sunrisers. An 11-row `franchise`
+table cannot satisfy the validity gate — five team strings would have nowhere to land.
 
-**Venues.** The registry venue id is the only stable key: 60 raw strings → 36 ids, and 5 ids carry two
-legitimate canonical names from genuine renames (Feroz Shah Kotla → Arun Jaitley). Raw strings are
-retained so mappings stay auditable.
+- **Four rename boundaries, merged:** Delhi Daredevils → Delhi Capitals (2019) · Kings XI Punjab →
+  Punjab Kings (2021) · Royal Challengers Bangalore → Bengaluru (2024) · Rising Pune Supergiant →
+  Supergiants (a one-season spelling change).
+- **Ten current franchises:** Chennai Super Kings, Delhi Capitals, Gujarat Titans, Kolkata Knight
+  Riders, Lucknow Super Giants, Mumbai Indians, Punjab Kings, Rajasthan Royals, Royal Challengers
+  Bengaluru, Sunrisers Hyderabad.
+- **Five defunct or one-off, which the "11" dropped:** Deccan Chargers (kept **distinct** from
+  Sunrisers — a franchise termination and re-auction, not a rename), Kochi Tuskers Kerala, Pune
+  Warriors India, Gujarat Lions, Rising Pune Supergiant(s).
+
+**Venues — two different mappings that must not be conflated.** The earlier claim that the registry
+supplies "60 raw strings → 36 ids" is wrong: the registry holds **41 names → 36 ids**, and **42 of the
+60 delivery-row venue strings appear nowhere in the info files or the registry [M]**. So:
+
+- **Registry mapping (mechanical, gated):** 41 info-file names → 36 ids, 0 registry-absent. 5 ids
+  legitimately carry two canonical names from genuine renames (Feroz Shah Kotla → Arun Jaitley). This
+  is the mapping the validity gate asserts.
+- **Delivery-row spellings (reviewed, not mechanical):** the other 42 strings need a hand-curated,
+  reviewed `venues.csv` mapping each to a registry id. They are retained as `venue_name` rows with
+  `source='delivery'` so every mapping stays auditable, and they are an **audit input only** — the
+  fact table's `venue` column is dropped, so no answer depends on them.
+
+That curation is **~42 reviewed rows of work and a line item in the effort estimate**, not hygiene;
+it was previously invisible because the two mappings were stated as one.
 
 **Attributes (risk K1) — re-scoped against the evidence.** Cricsheet carries no handedness and no
 bowling style for anyone. The winning candidate claimed a 469/469 port from the legacy database; that
 is **not achievable by the stated method** — legacy full names match Cricsheet initial-forms on only
-**61 of 469 (13%)**. The measured ceiling is **461 of 964 players**: 467 of 469 legacy names resolve
+**61 of 469 (13%)**. The measured ceiling is **461 of the 812 squad players (56.8%)** — not 461 of 964,
+which counted umpires and referees into the denominator: 467 of 469 legacy names resolve
 but 6 collide (`Rohit Sharma` *and* `Raman Sharma` → `RG Sharma`), so 461 rows port behind a reviewed
 override file. Delivery-weighted batting-hand coverage lands at **77.9% overall — 99.8% pre-2016 but
 only 59.1% post-2016**, so 41% of modern deliveries have no handedness. **Budget days, not hours.**
@@ -447,7 +585,8 @@ Two consequences:
 
 - `batting_hand` / `bowling_style` get an **`'Unknown'` lookup ROW, not NULL.** Today the exposure is
   tiny — a dimension `INNER JOIN` drops 1 of 331 bowlers and 7 of 136,590 deliveries **[M]** — but it
-  scales with the gap: at 503 unknown players it would silently delete half the population from the
+  scales with the gap: at **~351 unknown players (812 − 461)** it would silently delete 43% of the
+  population from the
   answer. The graft is justified *prospectively*, and that is the honest framing.
 - fr-7 stays a **stretch goal blocked on a user decision**: the `cricketdata` CRAN snapshot
   (`player_meta`, 16,101 × 11, as at 2025-03-24, zero requests to ESPN) is the only no-scrape route to
@@ -513,7 +652,9 @@ reproducible.
 
 **CI gates** (all of which need a runner that does not yet exist): the four-axis ETL gate · the
 legacy parity harness with a written cause per delta · RAG-7's execute-every-example rule · a
-**schema-token assertion** failing the build above 1,200 tok · the FTS5 non-zero-hits fixture · the
+**schema-token assertion** — re-measure the rendered **17-table** schema with a real tokenizer and set
+the threshold from that figure with explicit headroom; 1,200 tok was set against a 981-token reading of
+a *smaller* 14-table list, so it is provisional, not a gate · the FTS5 non-zero-hits fixture · the
 hot-shape timings · eval no-regression. **CI gates on no-regression, not on an absolute.**
 
 ---
@@ -527,14 +668,31 @@ consistent with periodic rebuild. `people.csv` refreshes more often and independ
 **Shipping to Render.** `python_backend/data/wicketwise.db.gz` (8.91 MB) is committed and gunzipped in
 the Docker build stage; indexes are built in the same layer. No build-time network, no runtime
 download, on a box that sleeps every 15 minutes. **Escalation trigger, stated rather than
-discovered:** move to a GitHub Release asset when committed artifact history exceeds 100 MB or
-refreshes become more frequent than twice a year.
+discovered:** move to a GitHub Release asset when **committed data history** — artifact *plus* raw
+snapshots — exceeds 100 MB, or refreshes become more frequent than twice a year. At ~16.7 MB per
+refresh that is the **6th** refresh, roughly year 3 at twice a year. The raw snapshots are the first
+candidate to move, since only the ETL reads them.
 
 **Monitoring.** `/health` reports `pipeline_version` and `schema_version`, so a deploy mismatch is
 *visible* rather than inferred, and the process **refuses to serve** a database whose expected tables
 are absent or whose version disagrees with the corpus. Log unknown-column repair errors as an eval
-signal, and the retrieval misses as a recall signal. Pre-warm the index at image build; cover the
-15-minute sleep with a frontend `/health` ping on page load.
+signal, and the retrieval misses as a recall signal. Cover the 15-minute sleep with a frontend
+`/health` ping on page load.
+
+**Index pre-warm is a task, not a property — and it is not done.** `python_backend/Dockerfile` has two
+`RUN` steps (`useradd`, `pip install`) and no pre-warm, and a build-time pre-warm needs an embedding
+credential that Render's `sync: false` runtime secrets **do not supply to the build**. It also competes
+with the ~20 requests/day serving quota if it re-embeds. Two credential paths, pick one explicitly:
+
+1. **Bake the dump in CI.** A workflow step with the key as a CI secret runs
+   `python -m python_backend.index_store`, and the resulting dump is published as a build artifact the
+   Docker layer copies in. Keeps the key out of the image and the build off the network.
+2. **Commit the dump**, keyed by the existing content fingerprint
+   `sha256(embedding class ‖ model ‖ dims ‖ every doc id/text/metadata)`, so a stale dump is detected
+   rather than silently served. ~15 MB per corpus is the cost, against §Capacity's repository budget.
+
+Until one lands, **cold-start embedding is an open cost, not a mitigated risk** — a woken container
+re-embeds ~720 vectors on 0.1 CPU against a 20/day quota before it can serve its first question.
 
 **Ship order — each step reverts alone.**
 
@@ -575,7 +733,7 @@ fails — previous artifact incompatible with migrated data — cannot happen he
 | Upstream format change (CSV is "an experiment") | Parser behind one interface, `version,2.4.0` asserted, JSON a swap; a failed gate leaves the old artifact published |
 | Cricsheet revises a published match | SHA-256 per artifact; changed ids delete-and-reinsert in one transaction; provenance records it |
 | Repo bloat from refreshes | Commit the 8.91 MB gz index-free; escalate to a Release asset at the stated trigger |
-| Cold start after a 15-minute sleep | Index pre-warmed at image build; `/health` ping on page load |
+| Cold start after a 15-minute sleep | `/health` ping on page load. **Index pre-warm is specified but unimplemented** (no step in the Dockerfile, no build-time credential path) — see §Operations; until it lands this row is partially mitigated only |
 
 **What breaks first:** the **corpus**. Not the ETL — the ETL loads in 1.2 s. The 120–180 pairs are
 weeks of work on the critical path *before any eval number exists*, and if they are authored against a
@@ -640,17 +798,23 @@ consequence × exposure, never chosen.
   170.0/176.9 ms on the shipped database **[M]**, ≈1.7 s at 10×, a 1.13× margin, and negative at
   Cricsheet scale. The value has no recorded derivation. Violates nfr-2. *(blocking, medium confidence
   — the 10× penalty is assumed, not measured)*
-- **Table selection spends two LLM calls to save ~1,038 tokens** — and calls, not tokens, are the
-  binding limit. Half the index (56 documents with `sql: null`) exists only to feed it, and its
+- **Table selection spends two LLM calls to save ~1,038 tokens**, and its omission failure is silent.
+  Under the accepted provider decision **tokens per minute is now the binding limit** (nfr-4b), so the
+  saving is no longer worthless — but it is also nowhere near enough: ~1,038 tokens off a 9,700-token
+  prompt still leaves it over Groq's ~8K TPM, while spending a chat call and an embed call against a
+  ~20/day embedding quota. The finding stands; its *reason* changed. Half the index (56 documents with `sql: null`) exists only to feed it, and its
   failure mode is silently omitting a table. *(medium, high confidence)*
 - **The schema renderer faithfully emits 35 junk self-referential foreign keys** — ~1,900 of 3,933
   rendered chars, paid twice per question. DATA-3 chose introspection assuming declarations mean
   something; here they do not. *(medium, medium confidence — DATA-3 does accept "the prompt grows with
   the schema")*
-- **Every recorded architecture decision lives in a gitignored file** *(observation, no severity)* —
-  90+ decisions in `docs/research/decision-register-2026-12.md` with `.team/` ignored at `.gitignore:41`, and no
-  `docs/adr/`. This run had to treat them as constraints while reading them from a file no clone or
-  reviewer will have.
+- **Every recorded architecture decision *used to* live in a gitignored file** *(observation,
+  **resolved**)* — during this design run, 90+ decisions sat in `docs/research/decision-register-2026-12.md`
+  under an ignored `.team/` (`.gitignore:43`, not `:41`) with no `docs/adr/` at all, so the run had to
+  treat as constraints a set of decisions no clone or reviewer would ever have. **Fixed by commits
+  `8554a6f` and `d5a2404`:** the register, `plan.json` and `audit-findings.json` are all tracked
+  (`git check-ignore` matches none of them) and `docs/adr/` now holds ADR-0001…0014 plus a README. The
+  lesson stands in the past tense; the finding does not stand in the present.
 
 **Deleted at the gates, recorded so the reader can see the audit working:** `main.py` as a hub
 (BE-2/BE-3 decide flat modules and the `create_app()` factory — a recorded decision, not debt) · the
@@ -681,7 +845,7 @@ the rebuild path and the RAM charge as accepted costs).
 | Runtime DB download or build-at-image-time | — | Network dependency and non-determinism on a box that sleeps every 15 minutes |
 | Git LFS | — | Rejected by DATA-1 for install friction and CI configuration |
 | GitHub Release asset | ~62 MB fetch at image build | Necessary at Candidate C's size; unnecessary at 8.91 MB, and it reintroduces a build-time network dependency |
-| Keeping table selection | 2 calls to save ~1,038 tok | The whole schema is 981 tok |
+| Keeping table selection | 2 calls to save ~1,038 tok | Still over Groq's ~8K TPM afterwards (~8,660), and it spends a chat call plus an embed call. Silent omission is the decisive objection, not the ~981-vs-983 token comparison, which sits inside a ±15% error bar |
 | Scraping / recursive crawling | — | See §Security and licensing |
 
 ---
@@ -696,8 +860,14 @@ the rebuild path and the RAM charge as accepted costs).
   rewrite.
 - **If the accuracy gate does not move** — P1 flat and P2 below 85% — the thesis that semantics belong
   in the schema is wrong, and the effort should go to the corpus alone against the existing schema.
-- **If Gemini's free-tier RPM turns out to be generous**, the call-count argument weakens and keeping
-  table selection becomes defensible again.
+- **If Groq's measured TPM on `openai/gpt-oss-120b` is materially above ~8,000**, the stuffed-context
+  trim in §3 relaxes and the full ~5,340-token glossary/docs/coverage block fits again. *This is now
+  the cheapest unknown worth closing — one authenticated request shows the rate-limit headers — and no
+  valid key exists on this project yet.* Note it does **not** revive table selection: silent omission,
+  not token cost, is what condemns that stage.
+- **If a free embedding endpoint is adopted for the dense leg** (Cloudflare `bge-m3`), the ~20/day
+  query-embedding ceiling disappears and hybrid retrieval becomes the normal path instead of the
+  best-effort one.
 - **If the whole schema ever exceeds ~1,200 tokens**, deleting table selection was wrong; the CI
   assertion is what turns that from a discovery into a build failure.
 
@@ -707,12 +877,12 @@ the rebuild path and the RAM charge as accepted costs).
 
 - **The 120–180 hand-authored pairs are the schedule, not the ETL.** Weeks, on the critical path
   before any eval number exists.
-- **Handedness and bowling style cannot be closed from open data.** 461 of 964 players; 41% of modern
+- **Handedness and bowling style cannot be closed from open data.** 461 of 812 players; 41% of modern
   deliveries uncovered. A blocking user decision, not an engineering task.
 - **Accuracy may not improve.** The 43% baseline is unreproducible, so the first honest number could be
   worse. PROD-10's own stop trigger is a plateau below 75% after six focused weeks.
 - **Cricsheet's CSV format is self-declared "an experiment."**
-- **Repository growth** — ~9 MB/refresh, ~85 MB over five years.
+- **Repository growth** — **~16.7 MB/refresh** (7.7 MB raw snapshot + 8.91 MB artifact), ~85–170 MB over five years.
 - **Centralising semantics centralises the blast radius** — one wrong flag reaches every answer. The
   trade is that the error becomes detectable in one place instead of 58.
 - **Deleting table selection also deletes the only intent classifier** the retrieval metadata filter
@@ -723,7 +893,7 @@ the rebuild path and the RAM charge as accepted costs).
 ## Open questions for the user
 
 1. **`player_meta` licence, and commercial intent.** The ESPN-derived CRAN snapshot is the only
-   no-scrape route to handedness for the 503 players the legacy port cannot reach. Recommended for a
+   no-scrape route to handedness for the **~351** players the legacy port cannot reach. Recommended for a
    personal/portfolio deployment with clear attribution; a hand-curated CSV if there is any commercial
    intent. **This blocks fr-7 and nothing else.**
 2. **Is ≥85% at ≥70% coverage the right gate**, or should coverage be higher and accuracy lower?
@@ -766,14 +936,17 @@ a real gate, root-caused upstream · the ODC-By double obligation · the render 
 file changed.
 
 **Checks that failed (and changed the design):** the 469/469 attribute-port claim is **refuted** and
-re-scoped to 461/964 with an appearance-count validation rule · the gates this design depends on have
+re-scoped to 461/812 with an appearance-count validation rule · the gates this design depends on have
 **nowhere to run**.
 
 **Not established:**
 
 - **Query latency on Render's 0.1 CPU** — nothing was measured there; the 10× penalty is an
   assumption and it is load-bearing for the whole latency argument.
-- **Gemini free-tier RPM** — the rate-limit page returns 403 to automated clients.
+- ~~**Gemini free-tier RPM**~~ — **resolved from vendor documentation**: ~**20 requests per day, per
+  model, per Cloud project** (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`), which is what makes
+  the lexical-only degradation rule in §3 mandatory rather than defensive. Still not *observed* — there
+  is no valid key on this project — and Groq's ~8K TPM is documentation-derived for the same reason.
 - **Obsolescence lookups** for the six pinned runtime dependencies — no package-registry lookup ran,
   so no finding was raised in that category rather than one being raised at low confidence.
 - **Report layout** — the inspection *was* performed and all five `report-diagnostics` counters read

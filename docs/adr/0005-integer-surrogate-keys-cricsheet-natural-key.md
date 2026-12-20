@@ -82,13 +82,20 @@ join key for `people.csv` external ids such as `key_cricinfo`.
 - `delivery` is `WITHOUT ROWID` with `PRIMARY KEY (match_id, innings_no, over_no, ball_in_over)`.
   `ball_in_over` counts re-bowls, which is what makes the key unique; `legal_ball_in_over` (1..6) sits
   beside it and the two differ on 35,647 rows (12.1%).
-- Dimension sizes: 964 players (967 name strings), 11 franchises from 19 team strings, 36 venues from
-  60 raw strings — 5 venue ids legitimately carry two canonical names from genuine renames
-  (Feroz Shah Kotla → Arun Jaitley). Raw strings are retained so every mapping stays auditable.
+- Dimension sizes, each measured and each with one definition (DESIGN.md §Identity):
+  **812 players** — the squad universe. The `registry,people` file holds 967 names → 964 ids, but **155
+  of those names never appear on a squad line and 148 of them are umpires and match referees**, who go
+  in a separate `official` dimension. Keying `player` off the registry would put officials in the
+  player table and in the resolver's alias set.
+  **15 franchises** from 19 team strings — 19 minus the four rename pairs (Daredevils → Capitals 2019,
+  Kings XI → Punjab Kings 2021, Bangalore → Bengaluru 2024, Supergiant → Supergiants). Deccan Chargers
+  and Sunrisers Hyderabad stay **distinct**, which is why the figure is 15 and not 14.
+  **36 venues** from the **41 info-file names in `registry,venues`** — 5 ids legitimately carry two
+  canonical names from genuine renames (Feroz Shah Kotla → Arun Jaitley). The *delivery* rows carry 60
+  spellings, **42 of which are absent from the registry** and need a reviewed `venues.csv`; they are
+  retained in `venue_name` with a `source` column so every mapping stays auditable.
 - There is **no team registry anywhere in the archive**, so the ETL owns team identity, derived from
-  uncopyrightable facts with explicit rename boundaries (Daredevils → Capitals 2019, Kings XI →
-  Punjab Kings 2021, Bangalore → Bengaluru 2024). Deccan Chargers and Sunrisers Hyderabad stay
-  **distinct**.
+  uncopyrightable facts with the rename boundaries above.
 
 ## Related Decisions
 

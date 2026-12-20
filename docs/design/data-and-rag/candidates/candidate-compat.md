@@ -4,6 +4,14 @@ Planning artifact; no tracked file changed. **[spike]** numbers come from
 `/tmp/wicketwise-spike/scripts/compat_rebuild.py` and `compat_parity.py` (throwaway, `python -I`,
 offline). Others cite `docs/research/{data-profile,data-sources,retrieval}.md`.
 
+> **Entity counts superseded.** This candidate predates the one-definition-per-entity reconciliation in
+> [`../DESIGN.md`](../DESIGN.md) §Identity. The authoritative counts are **812 players** (the squad
+> universe — the 964 `registry,people` ids include 148 umpires and match referees), **15 franchises**
+> (19 team strings − 4 rename pairs), **36 venues** (from 41 info-file registry names; 42 further
+> delivery-row spellings need a reviewed `venues.csv`). Where the text below says 964, 11, 45 or
+> "60 → 36 in the registry", read §Identity instead. The candidate is kept unedited as a record of the
+> alternative that was weighed.
+
 ## 0. Thesis, and the contract it rests on
 
 Keep the 22 legacy table names, the 90 column names and the composite key
