@@ -1,17 +1,31 @@
 # WicketWise — Engineering Knowledge
 
 **What this is.** Every engineering, data and product decision taken on WicketWise, with the context
-that forced it, the evidence behind it, the alternatives rejected, and the honest trade-off. It exists
-so an engineer joining this repository can learn *what was decided, why, and what it cost* without
-reading the git log or re-deriving the measurements.
+that forced it, the evidence behind it, and the honest trade-off. Rejected alternatives are recorded
+wherever a real alternative was weighed — which is most of the load-bearing decisions and roughly half
+of the register overall (see `PROC-8`). It exists so an engineer joining this repository can learn
+*what was decided, why, and what it cost* without reading the git log or re-deriving the measurements.
 
-**Last updated** 2026-12-18 · branch `refactor/coding-practices` · 107 decisions
-(95 on the record + 12 new, proposed in the data/RAG initiative).
+**Last updated** 2026-12-18 · branch `refactor/coding-practices` · **110 decisions**, **14** of them
+with full ADRs. The arithmetic, so it is checkable: **95** on the source register (frozen 2026-12-17)
+\+ **4** taken after it froze (`LLM-15`, `SEC-8`, `HOST-10`, `FE-14`) = 99 ids in Part 4B, **+ 11**
+ADR-only decisions (0001–0007, 0009–0012) = 110. Three ADRs restate a Part 4B id rather than add one —
+ADR-0008 ≡ `RAG-3`, ADR-0013 ≡ `LLM-15`, ADR-0014 ≡ `FE-14` — and are counted **once**. (The "107"
+this document previously claimed double-counted `RAG-3`.)
 
-> **Status warning.** The twelve ADR-numbered decisions in Part 5A are **proposed planning artifacts**.
-> Nothing in them is implemented: `python_backend/` and `src/` are untouched by the design run that
-> produced them. Decisions in Part 5B and Part 6 are a mix of implemented, accepted, deferred and
-> proposed — the status column says which.
+> **Status warning — read this before trusting any diagram or present tense in this document.**
+>
+> | Part | What its decisions are |
+> |---|---|
+> | Part 3 §"System today" | **Implemented.** This is what the repository actually serves. |
+> | Part 3 §"System as proposed" | **Not implemented.** No resolver, no hybrid retrieval, no rollups, no star schema and no ETL exist in `python_backend/`. |
+> | Part 5A, ADR-0001…0012 | **Proposed planning artifacts** (0008 excepted — it restates implemented `RAG-3`). `python_backend/` and `src/` are untouched by the design run that produced them. |
+> | Part 5A, ADR-0013 | **Accepted by the owner on 2026-12-18, not implemented.** Still needs a Groq account and a new Gemini key. |
+> | Part 5A, ADR-0014 | **Proposed**, awaiting owner approval of `planning/05`. `src/` untouched. |
+> | Part 5B, Part 6 | A mix of implemented, accepted, deferred and proposed — the status column says which. |
+>
+> The app in this branch still serves the **legacy 2008–2016** `python_backend/wicketwise.db` through
+> a Gemini-only pipeline. Everything about Cricsheet, Groq and routing is a plan.
 
 ---
 
@@ -21,22 +35,30 @@ reading the git log or re-deriving the measurements.
 
 | You are… | Read |
 |---|---|
-| New to the project | Part 2 (concepts) → Part 3 (system overview) → Part 5A ADR-0003 and ADR-0008 → Part 7 (lessons) |
+| New to the project | Part 2 (concepts) → Part 3 **"System today"** → Part 3 "System as proposed" → Part 5A ADR-0003 and ADR-0008 → Part 7 (lessons). Keep the two Part 3 diagrams apart in your head: only the first one exists |
 | About to change the data layer or the schema | Part 3 → Part 5A in full → [`design/data-and-rag/DESIGN.md`](design/data-and-rag/DESIGN.md) |
-| About to change retrieval or a prompt | ADR-0006, ADR-0007, ADR-0008, then `RAG-1` … `RAG-7` in Part 5B |
-| About to change `db.py` or anything security-shaped | ADR-0010, then `SEC-1` and `SEC-2` in Part 5B |
+| About to change retrieval or a prompt | **Part 2.8 "The constraint that flipped" first**, then ADR-0006, ADR-0007, ADR-0013, ADR-0008, then `RAG-1` … `RAG-7` in Part 5B |
+| About to change `db.py` or anything security-shaped | ADR-0010, then `SEC-1`, `SEC-2` and `SEC-8` in Part 5B / Part 6 |
+| About to change navigation or a dashboard page | ADR-0014, then `FE-11` (what it supersedes) and [`planning/05`](planning/05-frontend-ux-and-navigation.md) |
+| About to wire an LLM client | ADR-0013, then `LLM-3`, `LLM-6`, `LLM-7` and [`planning/06`](planning/06-llm-provider.md) §4 |
 | Wondering "why is this done the weird way?" | Part 4 (index) → find the id → Part 5 or Part 6 |
 | Reviewing a PR | Part 7 (lessons learned) — most review findings on this repo are one of those nine |
 
 ### Conventions
 
-- **Decision ids.** `AREA-n` (e.g. `RAG-2`, `SEC-1`) are decisions already on the record. `ADR-NNNN`
-  are the twelve promoted to full [Architecture Decision Records](adr/README.md). They cross-reference
-  each other freely; one decision, `RAG-3`, exists in both forms because ADR-0008 restates it with
-  measurements.
-- **Statuses.** `implemented` (code committed) · `implemented-uncommitted` (in the working tree) ·
-  `accepted` (binding, code not written) · `proposed` (chosen direction, needs confirmation) ·
-  `deferred` (out of scope now, with a named trigger) · `superseded`.
+- **Decision ids.** `AREA-n` (e.g. `RAG-2`, `SEC-1`) are decisions on the record. `ADR-NNNN` are the
+  fourteen promoted to full [Architecture Decision Records](adr/README.md). They cross-reference each
+  other freely; three decisions exist in both forms and are **counted once** — `RAG-3` (= ADR-0008),
+  `LLM-15` (= ADR-0013) and `FE-14` (= ADR-0014).
+- **The register is frozen, this index is live.** The 95 register ids come from
+  [`research/decision-register-2026-12.md`](research/decision-register-2026-12.md), a snapshot taken
+  **2026-12-17** that is not edited in place. Where a status or premise has moved since, *this* index
+  and [`adr/README.md`](adr/README.md)'s Amendments table are right and the register is stale.
+- **Statuses.** `implemented` (code committed; the commit is named where it is load-bearing) ·
+  `accepted` (binding, code not written) · `accepted — not implemented` (owner-accepted but still
+  waiting on an owner action such as an account or a key) · `proposed` (chosen direction, needs
+  confirmation) · `deferred` (out of scope now, with a named trigger) · `amended` (still in force, but
+  a premise or a clause has been superseded — the amending id is given) · `superseded`.
 - **Numbers.** Every load-bearing number here was measured, not estimated, unless it says otherwise.
   Timings are Apple M4 Pro. **Render Free is a 0.1 CPU share, so read every timing as a ratio and
   assume a 10× penalty — that assumption is itself unverified and it is load-bearing.**
@@ -45,8 +67,10 @@ reading the git log or re-deriving the measurements.
 
 ### What is deliberately not here
 
-Implementation detail (read the code), the audit's 100+ individual defect findings (`docs/planning/refactor/audit-findings.json`,
-gitignored), and market analysis (see [`product-analysis.md`](product-analysis.md)).
+Implementation detail (read the code), the audit's 125 individual defect findings (tracked, at
+[`planning/refactor/audit-findings.md`](planning/refactor/audit-findings.md) — full evidence in the
+[JSON](planning/refactor/audit-findings.json)), and market analysis (see
+[`product-analysis.md`](product-analysis.md)).
 
 ---
 
@@ -233,11 +257,62 @@ This system is shaped by four hard limits more than by any preference.
 |---|---|---|
 | **Render Free RAM** | 512 MB | No `chromadb`, no local embedding model (the torch wheel alone exceeds it), no second uvicorn worker, no embedded facts (908 MB), no narrative card corpus (205 MB resident). Budget: steady-state RSS ≤330 MB |
 | **Render Free CPU** | 0.1 share | Every timing is a ratio with an assumed **10× penalty**. 458–491 ms locally ≈ 4.6–4.9 s on Render, against a 2,000 ms watchdog. **This penalty is assumed, never measured — the cheapest unknown to close in the whole project** |
-| **Render Free sleep** | 15 min idle, ~1 min wake | Index pre-warmed at image build; frontend pings `/health` on page load; a cron keep-alive is rejected because it burns the 750 instance-hours and defeats scale-to-zero |
-| **Gemini free tier** | RPM, not cost | **Calls are the scarce resource, not tokens.** One question costs 3–5 chat + 2 embed calls; retries multiply it. nfr-4: *a design that adds a call must delete one.* The exact limit is unverified — the rate-limit page returns 403 to automated clients |
+| **Render Free sleep** | 15 min idle, ~1 min wake | Frontend pings `/health` on page load; a cron keep-alive is rejected because it burns the 750 instance-hours and defeats scale-to-zero. **The index is *not* effectively pre-warmed**: `INDEX_CACHE_DIR` is `/tmp` tmpfs, so every wake re-embeds (`RAG-4`) — ~2–4 Gemini requests against ~20/day, and a 429 there 500s every endpoint. Task `LLM-7` (ship the dump in the artifact) is the fix |
+| **LLM free tier** | **tokens** — ~8K/minute *and* ~200K/day on Groq `openai/gpt-oss-120b`; Gemini ~20 requests/day/model/project | **Tokens are the scarce resource, not calls**, and the day cap binds before the ~1,000-requests/day headline ever does: ~**15–40 questions/day**. See below — this limit changed on 2026-12-18 and it is the one most likely to mislead you |
 
-The counter-intuitive corollary, and the reason ADR-0006 exists: **spending 5,000 extra prompt tokens
-to delete one LLM call is a good trade here.** On a paid, fast deployment it would not be.
+#### The constraint that flipped — read this before ADR-0006 or ADR-0007
+
+Until 2026-12-18 the provider was Gemini-only and the row above read *"RPM, not cost — **calls** are the
+scarce resource, not tokens"*, with the corollary **"spending 5,000 extra prompt tokens to delete one
+LLM call is a good trade here."** ADR-0006 and ADR-0007 are both argued from that sentence.
+
+The owner-accepted provider decision ([ADR-0013](adr/0013-llm-provider-groq-primary-gemini-embeddings.md),
+`LLM-15`) **reverses it.** Groq is the primary chat/SQL provider at ~1,000 requests/day — generous — but
+~**8,000 tokens/minute** and ~**200,000 tokens/day** on `openai/gpt-oss-120b` — not generous. Gemini
+survives only for embeddings and fallback, at ~20 requests/day/model/project. **Every figure here is
+vendor documentation, not a measurement**; task `LLM-6` in `planning/06` is what replaces them.
+
+The per-question token budget, using this document's own measured prompt sizes:
+
+| | Tokens | Against ~8,000 TPM |
+|---|---|---|
+| `sql_generation` today | 4,336 | 54% of one minute |
+| `sql_generation` under ADR-0006 + ADR-0007 | **8,500–9,700** | **106–121% — one prompt exceeds the whole minute** |
+| \+ the formatting call (template + ≤`PROMPT_MAX_ROWS`=50 rows) | unmeasured | — |
+| **One question** | **~5,000–13,000** depending on which design is in force | **under one question/minute** |
+
+And the limit nobody expected, which matters more: ~200,000 tokens/day ÷ ~5,000–13,000 =
+**~15–40 questions/day.** The ~1,000-requests/day figure that justified choosing Groq **is never
+reached** — the token cap binds first, by a factor of 25 or more. Groq is still right (~15–40/day beats
+Gemini's ~4), but by a far narrower margin than the request headline implies, and any capacity plan
+built on "1,000 requests/day" is wrong.
+
+What this does to the two retrieval ADRs is not symmetric, and the distinction matters:
+
+- **ADR-0006 survives**, on a better argument than the one it was written with. Its load-bearing
+  measurement is provider-independent: the whole 14-table schema renders at **981 tokens**, *less* than
+  today's 5-table selection at **983**. Deleting the stage removes one chat call **and** one embed call
+  at no token cost. Under a TPM-bound provider a deleted call is a deleted prompt, so this is strictly
+  better than before. Only its *reason* ("calls, not tokens") and its original revisit trigger ("if
+  Gemini's RPM turns out generous") are dead.
+- **ADR-0007's stuffing strategy is genuinely re-opened.** The 4,336 → 8,500–9,700 growth is almost
+  entirely its ~**5,340 stuffed tokens** (glossary ~2,400 + table docs ~1,540 + coverage ~1,400) plus
+  `k` exemplars at ~770 each — *not* the schema. ADR-0007 chose stuffing over retrieval because a
+  retrieval round trip cost a scarce call; now the tokens that bought the saved call are themselves the
+  scarce thing. **The trade has reversed sign**, and the stuffed corpora no longer fit at full size —
+  ADR-0007 carries a trim from ~5,340 to ~1,700 tokens so that `sql_generation` plus one repair attempt
+  stays inside a minute. Its lexical resolver (40/40 top-1, **zero** embedding calls) is unaffected and
+  gets stronger: zero calls is now also zero tokens.
+  The caveat that stops this becoming "just retrieve everything": embedding calls are cheap in *count*
+  (~2–4 per index build) but sit on the ~20/day Gemini budget and currently recur **per cold start**,
+  because `INDEX_CACHE_DIR` is `/tmp` tmpfs on an instance that sleeps every 15 idle minutes. When they
+  429, `build_planners()` raises and **every analysis endpoint 500s**. So retrieving the glossary is
+  only safe after task `LLM-7` ships a prebuilt index dump. Ordering, again.
+
+nfr-4 therefore needs restating as well: *a design that adds a call must delete one* becomes **a design
+that adds tokens to a per-question prompt must delete tokens, or justify the minute it costs.**
+Re-arguing ADR-0007 against the token budget is a prerequisite for `DATA-*` and `LLM-1`…`LLM-6`, not a
+follow-up to them.
 
 Two things these limits do *not* constrain: concurrency (0.0035 avg / 0.035 peak QPS against ~1,000
 QPS from one SQLite node is 28,800× headroom) and bandwidth (a few kB of prose per answer). Nothing in
@@ -247,27 +322,54 @@ this design should be justified by scale.
 
 ## Part 3 — System overview
 
-**Diagram: [`design/data-and-rag/architecture.html`](design/data-and-rag/architecture.html)** —
-self-contained dark-theme HTML + SVG, 16 components, renders offline, PNG/PDF export. For the
-clickable flows and the component inspector, render `design/data-and-rag/design.json` through the
-`system-design` skill and open the `#b` tab.
+There are **two** systems in this document and confusing them is the single easiest mistake to make
+here. One is committed and serves requests; the other is a design nobody has built.
 
-### Request path (a chain, not a star)
+### System today (implemented — this is what the branch serves)
+
+```
+browser → server actions → FastAPI → planner → dataset selection (LLM) → text-to-SQL
+                                                        ↓                     ↓
+                                     32 table-selection examples      schema (983 tok,
+                                     + dense top-k exemplars           5 tables, introspected)
+                                                                              ↓
+          formatter ← legacy wicketwise.db ← SQL guard (4 layers) ← repair loop
+                                                            (sql_repair_attempts, default 2)
+```
+
+- **Retrieval is dense-only**, over `InMemoryVectorStore` (~720 vectors, `RAG-1`, `RAG-2`), with
+  question-only embeddings from `models/gemini-embedding-001`.
+- **Every LLM call is Gemini** (`gemini-3.5-flash`, `python_backend/config.py`). Groq is not wired.
+- **The database is the legacy 21-table Kaggle export** — `Ball_by_Ball`, `Batsman_Scored`, `Match`,
+  `Player`, … — **577 matches, ending 2016-05-29**.
+- There is **no** lexical resolver, no FTS5/BM25 leg, no rank fusion, no rollup table and no ETL: a
+  `grep -rE "resolver|rollup|FTS5|BM25" python_backend --include=*.py` returns nothing.
+
+### System as proposed (not implemented — ADR-0001…0012 + ADR-0013)
 
 ```
 browser → server actions → FastAPI → planner → lexical resolver → hybrid retrieval → text-to-SQL
                                                       ↓                 ↑              ↓
-                                            dense + lexical index   schema (981 tok)  SQL guard
-                                                                                        ↓
+                                            dense + lexical index   schema (981 tok,  SQL guard
+                                                                     14 tables)         ↓
                         formatter ← rollups / fact table ← ────────────────────────── (4 layers)
 ```
 
-### Build path (never runs on Render)
+Build path (would never run on Render):
 
 ```
 cricsheet.org → ETL (extract → stage → transform → load → validate → publish) → artifact
               → (Docker build: gunzip, build indexes, pre-warm index) → database
 ```
+
+Every box that differs from "System today" — resolver, lexical index, 14-table star schema, rollups,
+ETL — exists only in `docs/`. The raw Cricsheet snapshot *is* committed
+(`data/raw/cricsheet/2026-12-17/`), but nothing reads it.
+
+**Diagram: [`design/data-and-rag/architecture.html`](design/data-and-rag/architecture.html)** —
+self-contained dark-theme HTML + SVG, 16 components, renders offline, PNG/PDF export. It draws the
+**proposed** system, not the one above it. For the clickable flows and the component inspector, render
+`design/data-and-rag/design.json` through the `system-design` skill and open the `#b` tab.
 
 ### Repository map
 
@@ -276,12 +378,17 @@ cricsheet.org → ETL (extract → stage → transform → load → validate →
 | `python_backend/` | FastAPI app. Flat modules by design (`BE-2`): `config.py`, `db.py`, `llm.py`, `errors.py`, `deps.py`, `index_store.py`, `schema_context.py`, `schemas.py`, `main.py` |
 | `python_backend/agents/` | The pipeline stages: planners → dataset selection → text-to-SQL → repair loop → result formatting |
 | `python_backend/data/*.json` | The few-shot corpora, versioned (`RAG-6`) |
-| `python_backend/wicketwise.db` | The shipped SQLite database — **legacy, 577 matches, ends 2016-05-29** |
+| `python_backend/wicketwise.db` | The shipped SQLite database — **legacy, 21 tables, 577 matches, ends 2016-05-29** |
 | `python_backend/tests/` | pytest, LLM mocked at the DI seam, `--network none` (`QA-1`) |
 | `src/` | Next.js 15 App Router frontend, at the repo root by design (`FE-1`) |
-| `docs/adr/` | The twelve ADRs |
-| `docs/design/data-and-rag/` | The recommended data/RAG design: `DESIGN.md`, `design.json`, `architecture.html` |
-| `.team/` | **gitignored.** Research, audit findings, the refactor plan, the 95-entry source register |
+| `data/raw/cricsheet/2026-12-17/` | The committed Cricsheet snapshot (`ipl_csv2.zip`, `people.csv`, `LICENSE.txt`, `SHA256SUMS`). **Immutable raw data; nothing in the app reads it yet** (ADR-0009, `PROC-7`) |
+| `data/work/` | **gitignored.** Extracted/derived working files; rebuild from `data/raw/` |
+| `docs/adr/` | The fourteen ADRs |
+| `docs/design/data-and-rag/` | The recommended data/RAG design: `DESIGN.md`, `design.json`, `architecture.html`. **`design.json` and `design.history/` are skill checkpoints — never hand-edit** |
+| `docs/design/navigation/` | Current-state navigation map + the two candidates behind ADR-0014 |
+| `docs/planning/` | `00`…`06` plus `tasks.json`; `refactor/` holds the refactor plan and the 125 audit findings. **Tracked** |
+| `docs/research/` | Measured research and the 95-entry source register, frozen 2026-12-17. **Tracked** |
+| `.team/` | **gitignored** (`.gitignore:43`). Agent scratch. The research, audit and register *originals* lived here; the copies in `docs/research/` and `docs/planning/` are the tracked record |
 
 ### Deployment
 
@@ -296,24 +403,28 @@ Browsers never talk to the backend.
 One-line trade-off per decision. Full treatment in Part 5 (in depth) or Part 6 (in brief); the
 **Depth** column says which.
 
-### 4A — New decisions from the data/RAG initiative (ADRs)
+### 4A — Decisions with full ADRs
+
+ADR-0001…0012 come from the data/RAG design run; ADR-0013 and ADR-0014 were taken after it.
 
 | id | Decision | Area | Status | One-line trade-off |
 |---|---|---|---|---|
-| [ADR-0001](adr/0001-cricsheet-single-source-of-truth.md) | Cricsheet is the single source of truth for match and ball-by-ball facts | data | Accepted | Coverage 577→1,243 matches, but **loses all handedness and bowling style** and inherits a self-declared "experimental" CSV format |
+| [ADR-0001](adr/0001-cricsheet-single-source-of-truth.md) | Cricsheet is the single source of truth for match and ball-by-ball facts | data | Accepted (direction) | Coverage 577→1,243 matches, but **loses all handedness and bowling style** and inherits a self-declared "experimental" CSV format |
 | [ADR-0002](adr/0002-combined-csv-for-deliveries-info-files-for-matches.md) | Deliveries from the combined CSV, the match dimension from the per-match info files | data / etl | Proposed | One streaming pass (36 MB vs 485 MB) and full metadata, at the cost of two parse paths and a silent **date-format trap** |
 | [ADR-0003](adr/0003-model-first-star-schema-derived-semantic-columns.md) | A model-first star schema whose derived columns are the semantic layer | data / llm | Proposed | Makes the 5.6–20.5% metric error **unexpressible** — but re-authoring the corpus becomes the schedule, and one wrong flag reaches every answer |
 | [ADR-0004](adr/0004-materialised-rollups-not-views.md) | Materialised rollups, not SQL views | data / perf | Proposed | 0.88 ms vs 116.9 ms, for a few MB and a second place a definition can be wrong |
 | [ADR-0005](adr/0005-integer-surrogate-keys-cricsheet-natural-key.md) | Integer surrogate keys, with the Cricsheet registry id as a natural key | data | Proposed | 23% smaller artifact (39.53 vs 49.82 MB); raw rows need a join to be readable |
-| [ADR-0006](adr/0006-delete-table-selection-stuff-whole-schema.md) | Delete the table-selection stage, stuff the whole schema into every prompt | llm | Proposed | −1 chat and −1 embed call for ~2× prompt tokens — **and it deletes the only intent classifier**, so ordering matters |
-| [ADR-0007](adr/0007-index-only-nl-sql-pairs.md) | Index only NL→SQL pairs; stuff glossary/docs/coverage; resolve entities lexically | rag | Proposed | ~720 vectors and zero-call entity resolution, at ~5,340 stuffed tokens paid on every question |
+| [ADR-0006](adr/0006-delete-table-selection-stuff-whole-schema.md) | Delete the table-selection stage, stuff the whole schema into every prompt | llm | Proposed · **reason amended by ADR-0013** | −1 chat and −1 embed call at **zero** token cost (981 vs 983 tok) — **and it deletes the only intent classifier**, so ordering matters |
+| [ADR-0007](adr/0007-index-only-nl-sql-pairs.md) | Index only NL→SQL pairs; stuff glossary/docs/coverage; resolve entities lexically | rag | Proposed · **premise re-opened by ADR-0013** | ~720 vectors and zero-call entity resolution, at ~5,340 stuffed tokens paid on every question — which under a ~8K-TPM provider is now the expensive half |
 | [ADR-0008](adr/0008-facts-stay-in-sql-never-embedded.md) | Ball-by-ball facts stay in SQL and are never embedded | rag | Accepted | Exactness and 0.88 ms, but **everything rides on text-to-SQL accuracy** and fuzzy questions are unanswerable |
 | [ADR-0009](adr/0009-committed-gzip-checksum-reproducibility.md) | Ship the database as a committed gzip; reproducibility is a checksum contract | data / build | Proposed | Offline deterministic deploys for ~9 MB of permanent history per refresh; byte-identity explicitly not promised |
 | [ADR-0010](adr/0010-retrieval-index-outside-llm-facing-database.md) | Keep the retrieval index out of the LLM-facing database; do not widen the SQL guard | security | Proposed | `SEC-1` stands and a generated `SELECT` can't read document bodies, at the cost of a second SQLite file |
 | [ADR-0011](adr/0011-parity-harness-is-a-regression-detector.md) | The legacy parity harness is a regression detector, not an acceptance gate | quality | Proposed | Deliberate corrections can land, but every delta needs a human-written cause |
 | [ADR-0012](adr/0012-unknown-lookup-row-for-missing-attributes.md) | Missing player attributes are an `'Unknown'` lookup row, never `NULL` | data | Proposed | No silently deleted rows; `'Unknown'` becomes a groupable pseudo-category, and 461/964 is the ceiling |
+| [ADR-0013](adr/0013-llm-provider-groq-primary-gemini-embeddings.md) (= `LLM-15`) | Groq is the primary chat/SQL provider; a new Gemini key serves embeddings and fallback | llm / provider | Accepted (direction) | ~1,000 req/day instead of ~4 questions/day — but **tokens replace calls as the binding limit**, two vendors to manage, and a Groq outage degrades to a ~20/day cliff |
+| [ADR-0014](adr/0014-route-based-frontend-navigation.md) (= `FE-14`) | Route segments, not React state or search params, carry feature identity | frontend / navigation | Proposed | Nine high/medium defects fixed by one mechanism with no new dependency, at 8 segments × up to 3 convention files — and the dashboard becomes crawlable, so `robots: noindex` must ship in the cut-over commit |
 
-### 4B — Decisions already on the record
+### 4B — Decisions on the register (frozen 2026-12-17) and after
 
 **Hosting & deployment**
 
@@ -324,22 +435,23 @@ One-line trade-off per decision. Full treatment in Part 5 (in depth) or Part 6 (
 | HOST-3 | Hugging Face Spaces disqualified | accepted | Loses the most generous free CPU/RAM box | 6 |
 | HOST-4 | PythonAnywhere disqualified | accepted | Outbound whitelist blocks every Gemini call | 6 |
 | HOST-5 | Frontend on Vercel Hobby | accepted | **ToS §4 restricts Hobby to personal/non-commercial use** | 5B |
-| HOST-6 | Python 3.12 in Docker for build and all verification | accepted | Slower verify loop; every backend check runs in a container | 6 |
-| HOST-7 | Node 24.x LTS pinned in `.nvmrc` and `engines` | impl-uncommitted | Must be bumped by hand when 24.x leaves maintenance | 6 |
+| HOST-6 | `python:3.12-slim` is the build and deploy runtime | accepted · **verification half amended by `HOST-10`** | Keeps code on 3.12 while the only local interpreter is 3.14 | 6 |
+| HOST-7 | Node 24.x LTS pinned in `.nvmrc` and `engines` | implemented (`c03ab83`) | Must be bumped by hand when 24.x leaves maintenance | 6 |
 | HOST-8 | Single uvicorn worker, non-root, `$PORT`-driven | implemented | No multi-worker throughput; repo-root build context needs a fuller `.dockerignore` | 6 |
 | HOST-9 | `/health` + warm on page load, no keep-alive cron | implemented | A DB-touching probe adds a public endpoint and a tiny per-call cost | 6 |
+| HOST-10 | Local verification runs in `.venv` (Python **3.14**); 3.12 parity is enforced by CI, not by Docker | accepted — not implemented | **A local pass is not a 3.12 pass.** Until `QA-4`'s CI exists there is nothing enforcing the parity, so a 3.14-only behaviour can reach a commit | 6 |
 
 **LLM & models**
 
 | id | Decision | Status | Trade-off | Depth |
 |---|---|---|---|---|
-| LLM-1 | Chat model is `gemini-3.5-flash`, deliberately not newer | implemented | Not the newest or cheapest; the fixed-sampling allowlist must be re-read at every bump | 5B |
-| LLM-2 | Embeddings `models/gemini-embedding-001` @ 768 dims | implemented | Dimension reduction costs some retrieval fidelity — unmeasured | 6 |
+| LLM-1 | Chat model is `gemini-3.5-flash`, deliberately not newer | implemented · **amended by ADR-0013** — it is now the *fallback* model, not the primary | Not the newest or cheapest; the fixed-sampling allowlist must be re-read at every bump | 5B |
+| LLM-2 | Embeddings `models/gemini-embedding-001` @ 768 dims | implemented · **amended by ADR-0013** — same model, but on a new key in a **new Cloud project** | Dimension reduction costs some retrieval fidelity — unmeasured | 6 |
 | LLM-3 | Model ids and sampling are configuration, not constants | implemented | A wrong env value fails at request time rather than at import | 5B |
 | LLM-4 | `temperature=0` for SQL generation (was 0.7) | implemented | Changes answers in unmeasured ways against an undocumented baseline | 6 |
-| LLM-5 | One LLM owner: the Python backend. Delete Genkit outright | impl-uncommitted | **A one-way door for frontend AI** | 5B |
-| LLM-6 | Explicit timeout and retry budget on every Gemini client | implemented | Retries multiply free-tier RPM — the binding limit | 6 |
-| LLM-7 | Treat free-tier RPM, not cost, as the binding limit | accepted | A concurrency cap means queueing on an already-slow box | 5B |
+| LLM-5 | One LLM owner: the Python backend. Delete Genkit outright | implemented (`c03ab83`) | **A one-way door for frontend AI** | 5B |
+| LLM-6 | Explicit timeout and retry budget on every LLM client | implemented · **amended by ADR-0013** — retries now multiply **tokens**, not just requests | Retries eat the per-minute token budget, which is the binding limit | 6 |
+| LLM-7 | Treat free-tier RPM, not cost, as the binding limit | **amended by ADR-0013 — premise reversed** | Was: a concurrency cap means queueing on an already-slow box. Now: the primary provider is **TPM**-bound (~8K/min), so prompt size, not call count, is what must be budgeted | 5B |
 | LLM-8 | Prompts are real templates; untrusted text never enters the system role | implemented | Slightly more verbose prompts; delimiters cost a few tokens | 5B |
 | LLM-9 | An empty result set is a valid answer | implemented | A wrong query that returns zero rows is reported as "no data" rather than retried | 6 |
 | LLM-10 | Result rows carry column labels | implemented | Marginally larger payload | 6 |
@@ -347,6 +459,7 @@ One-line trade-off per decision. Full treatment in Part 5 (in depth) or Part 6 (
 | LLM-12 | Structured logging now; LangSmith tracing deferred | deferred | No aggregate latency/token/cost view — exactly what an eval wants | 6 |
 | LLM-13 | What-If keeps its current single-query shape | deferred | Ships as **prose, not projection**; the honest relabel is still outstanding | 6 |
 | LLM-14 | H2H's two directional passes stay sequential | deferred | Slower H2H; avoids doubling instantaneous RPM | 6 |
+| [LLM-15](adr/0013-llm-provider-groq-primary-gemini-embeddings.md) | **Groq primary for chat/SQL; a new Gemini key for embeddings and fallback** (= ADR-0013) | accepted — not implemented (owner accepted 2026-12-18; needs two accounts) | ~1,000 req/day instead of ~4 questions/day, but **tokens replace calls as the binding limit** and there are now two vendors to manage | 5A |
 
 **RAG & retrieval**
 
@@ -380,8 +493,9 @@ One-line trade-off per decision. Full treatment in Part 5 (in depth) or Part 6 (
 | SEC-3 | `SecretStr` key, no module-level `Settings()`, nothing secret in logs | implemented | `.get_secret_value()` at every use site | 6 |
 | SEC-4 | Sanitised error envelope with a request id | implemented | Clients get less detail; correlation goes through server logs | 6 |
 | SEC-5 | Shared secret + concurrency cap now; real auth and rate limiting deferred | implemented / deferred | If the backend URL leaks with no secret set, anyone can burn the Gemini quota; the login **stays simulated** | 6 |
-| SEC-6 | Server-side-only backend access; CORS wired but unused normally | impl-uncommitted | Every call pays a Vercel function hop | 6 |
+| SEC-6 | Server-side-only backend access; CORS wired but unused normally | implemented (`f8cb258`) | Every call pays a Vercel function hop | 6 |
 | SEC-7 | The committed-secret class of defect gets a CI gate | accepted | The workflow file does not exist yet | 6 |
+| SEC-8 | One shared secret, two env-var names: **`API_SHARED_SECRET` on Render, `BACKEND_SHARED_SECRET` on Vercel**, sent as the `x-api-key` header | accepted — not implemented (owner generates it: `openssl rand -hex 32`) | **Two names for one value is a rotation hazard** — changing it on one side breaks every call silently, and nothing in the repo asserts the two match. The alternative (one name on both) was rejected because each platform's variable describes its own role: Render *is* the API, Vercel *calls* the backend | 6 |
 
 **Backend architecture**
 
@@ -410,9 +524,10 @@ One-line trade-off per decision. Full treatment in Part 5 (in depth) or Part 6 (
 | FE-8 | `next-themes` class strategy, one mounted `Toaster`, hydration-safe storage | implemented | `suppressHydrationWarning` on `<html>`; versioned `localStorage` to maintain | 6 |
 | FE-9 | Delete 18 unused shadcn components and `recharts` | implemented | Re-adding one is a generator run away | 6 |
 | FE-10 | `whitespace-pre-wrap` as the markdown stopgap | implemented | Model output renders unformatted — but no XSS surface and no sanitiser dependency | 6 |
-| FE-11 | Dashboard stays a `useState` feature switch; no route segments | implemented | Features are not linkable or shareable | 6 |
+| FE-11 | Dashboard stays a `useState` feature switch; no route segments | implemented · **revisit trigger fired — superseded in proposal by [ADR-0014](adr/0014-route-based-frontend-navigation.md)** (`planning/05` §4) | Features are not linkable or shareable — which is exactly the requirement the owner then asked for | 6 |
 | FE-12 | Skip the micro-optimisations | implemented | A conscious "no" that will be re-proposed by every future reviewer | 6 |
 | FE-13 | Accessibility and responsiveness as a first-class acceptance gate | implemented | More review surface per PR | 6 |
+| [FE-14](adr/0014-route-based-frontend-navigation.md) | **Route segments, not React state or search params, carry feature identity** (= ADR-0014) | proposed | Nine high/medium navigation defects fixed by one mechanism with no new dependency — but the dashboard becomes crawlable, so `robots: noindex` must ship in the cut-over commit | 5A |
 
 **Dependencies & tooling**
 
@@ -430,7 +545,7 @@ One-line trade-off per decision. Full treatment in Part 5 (in depth) or Part 6 (
 
 | id | Decision | Status | Trade-off | Depth |
 |---|---|---|---|---|
-| QA-1 | Tests mock the LLM at the DI seam; no key, no network | impl-uncommitted | Proves **nothing** about answer correctness or that the model id resolves | 5B |
+| QA-1 | Tests mock the LLM at the DI seam; no key, no network | implemented (`b442e92`) | Proves **nothing** about answer correctness or that the model id resolves | 5B |
 | QA-2 | Accept an unmeasured change in retrieval and answer quality | accepted | If quality drops, the only remedy is reverting one large commit | 6 |
 | QA-3 | Delete the accuracy claim; rebuild the eval as its own PR | deferred | The project temporarily has **no** published accuracy number | 5B |
 | QA-4 | CI gate: typecheck, lint, build, pytest, secret scan | accepted | **Not written. There is no `.github/` at all**, so every dependent gate has nowhere to run | 5B |
@@ -446,7 +561,7 @@ One-line trade-off per decision. Full treatment in Part 5 (in depth) or Part 6 (
 | PROC-5 | Eight work packages, three waves, frozen interface contracts | implemented | Not true parallelism; a mid-flight interface change needs coordination | 6 |
 | PROC-6 | Measurement spikes live outside the repo and are labelled as spikes | accepted | Measurement code is not reviewable or re-runnable later | 6 |
 | PROC-7 | Treat downloaded data as untrusted; do not re-download | accepted | The local snapshot ages silently | 6 |
-| PROC-8 | Record every decision with its rejected alternatives | implemented | Writing cost — and until now it lived in a **gitignored** file | 5B |
+| PROC-8 | Record every decision with its rejected alternatives | implemented · **partially met** | Writing cost. The *originals* lived under gitignored `.team/`; the copies are tracked now. But the rule is not fully kept: **49 of the 95 register entries record no alternatives and 17 record no trade-off**, including `DEP-2`, `FE-11`, `QA-4`, `PROD-7` and `PROC-8` itself | 5B |
 
 **Product & business**
 
@@ -463,16 +578,17 @@ One-line trade-off per decision. Full treatment in Part 5 (in depth) or Part 6 (
 | PROD-9 | Split the asset: publish 100 questions, hold the rest | proposed | A partially-published benchmark is less credible than a fully open one | 6 |
 | PROD-10 | North star "Verified Answers Published", with pre-committed stop triggers | accepted | Unmeasurable until accounts and verification exist — it guides, it does not report | 6 |
 | PROD-11 | Do not plan a March 2027 GA; the honest target is IPL 2028 | accepted | Loses the IPL 2027 season, the best distribution moment of the year | 6 |
-| PROD-12 | The unconditional liability list, independent of any strategy | 3 of 4 implemented | **Key rotation and the What-If relabel are still outstanding** | 6 |
+| PROD-12 | The unconditional liability list, independent of any strategy | 2 of 4 implemented | **Key rotation (`SEC-2`) and the What-If relabel (`LLM-13`) are still outstanding** | 6 |
 
 ---
 
 ## Part 5 — Decisions in depth
 
-### 5A — The twelve ADR decisions
+### 5A — The fourteen ADR decisions
 
-Each links to its full ADR. These are the decisions the data/RAG initiative proposes; read ADR-0003
-first, because 0004–0007 follow from it.
+Each links to its full ADR. ADR-0001…0012 are what the data/RAG initiative proposes; read ADR-0003
+first, because 0004–0007 follow from it. ADR-0013 and ADR-0014 were taken afterwards — read **0013
+after 0006/0007**, because it reverses the constraint they were argued from.
 
 #### ADR-0001 — Cricsheet is the single source of truth → [full ADR](adr/0001-cricsheet-single-source-of-truth.md)
 
@@ -620,20 +736,30 @@ first, because 0004–0007 follow from it.
   tokens**.
 - **Why (evidence).** The measurement inverts the premise: whole schema **981 tok** < today's 5-table
   selection **983 tok**, through the repo's own renderer. The stage spends two LLM calls (1 chat, 1
-  embed) to save ~1,038 tokens the new schema does not cost — and **calls, not tokens, are the binding
-  limit**. `/query` goes from 3–5 chat + 2 embed to **2 chat + 1 embed**, which is what lets ADR-0007
-  *add* stuffed context without violating nfr-4.
+  embed) to save ~1,038 tokens the new schema does not cost. `/query` goes from 3–5 chat + 2 embed to
+  **2 chat + 1 embed**.
+- **The original reason is dead; the decision is not.** The ADR was first argued from "**calls, not
+  tokens, are the binding limit**", which
+  [ADR-0013](adr/0013-llm-provider-groq-primary-gemini-embeddings.md) reversed on 2026-12-18 — the
+  primary provider is now TPM-bound (~8K/min). Read the 981-vs-983 measurement instead: deleting the
+  stage removes a call **and costs no tokens**, so under a token budget *a deleted call is a deleted
+  prompt* — a strictly better argument than the one originally made. What does **not** survive is the
+  "spending 5,000 extra prompt tokens to delete one call is a good trade" corollary this ADR leaned on
+  to let ADR-0007 add stuffed context. See Part 2.8 and ADR-0007 below.
 - **Alternatives.** Keep it (two calls, silent-omission failure). Heuristic selection (a second
-  semantic layer with the same silent failure).
+  semantic layer with the same silent failure — and under a token budget, trimming stuffed context buys
+  the same tokens without one).
 - **Trade-offs.** Prompt grows from 4,336 to ~8,500–9,700 tokens. Every added token is schema truth, a
   denominator or a coverage caveat — which beats a 5th and 6th exemplar at ~770 tok each. (Stuffing the
-  whole pair corpus would be ~81,000 tok, which is why retrieval stays.)
+  whole pair corpus would be ~81,000 tok, which is why retrieval stays.) Against ~8,000 TPM that growth
+  is no longer free: **one question plus a repair attempt is roughly a whole minute's allowance.**
 - **Consequences.** One fewer failure mode, one fewer corpus, half the index — but **it also deletes
   the only intent classifier**, which ADR-0007's metadata filter depends on. That is an *ordering
   constraint*: the resolver takes over the filter **before** the stage is deleted.
-- **How to revisit.** If the rendered schema exceeds ~1,200 tokens (the CI assertion fires), or if
-  Gemini's free-tier RPM turns out to be generous — currently unverifiable, the page 403s automated
-  clients.
+- **How to revisit.** If the rendered schema exceeds ~1,200 tokens (the CI assertion fires), or if the
+  ~8K TPM figure turns out to be materially higher once a real Groq key exists. The ADR's original
+  second trigger — "if Gemini's free-tier RPM turns out to be generous" — is **answered and void**: it
+  is ~20 requests/day/model/project, and Gemini is no longer the primary provider (ADR-0013).
 
 #### ADR-0007 — Index only NL→SQL pairs; stuff the rest; resolve entities lexically → [full ADR](adr/0007-index-only-nl-sql-pairs.md)
 
@@ -652,6 +778,13 @@ first, because 0004–0007 follow from it.
 - **Alternatives.** Index everything (7,010 narrative docs = 205 MB resident, 826 ms/query at 10×,
   41% of the budget before the model is called). Stuff everything (~81,000 tok).
 - **Trade-offs.** ~5,340 stuffed tokens on every question; hand-written paraphrases are authoring work.
+- **Premise re-opened (2026-12-18).** "Each indexed document costs embedding calls (RPM)" was the
+  reason to stuff rather than retrieve. Under [ADR-0013](adr/0013-llm-provider-groq-primary-gemini-embeddings.md)
+  embedding calls are cheap — they run on Gemini's separate ~20/day budget, once per deploy, cached —
+  while the ~5,340 stuffed tokens are paid against a ~8,000-token *minute* on every single question.
+  **The trade has reversed sign**: the glossary, table docs and coverage notes are now the expensive
+  part of this design and the index is the cheap part. This must be re-argued before `DATA-*` starts;
+  the lexical resolver and the question-only embedding are unaffected.
 - **Consequences.** ~720 vectors = 2.11 MB float32 / 19.7 MB in `InMemoryVectorStore`, under the
   ~1,500-vector rewrite ceiling, so `RAG-1` stands. **Mandatory**: a fixture test asserting non-zero
   FTS5 hits, because a bare multi-term `MATCH` is an implicit AND and returns silent zero recall.
@@ -777,6 +910,74 @@ first, because 0004–0007 follow from it.
   commercial intent. **Never backfill by guessing**; a guessed attribute is a confidently wrong answer
   with extra steps.
 
+#### ADR-0013 — Groq primary; a new Gemini key for embeddings and fallback → [full ADR](adr/0013-llm-provider-groq-primary-gemini-embeddings.md)
+
+*Also `LLM-15`. Accepted by the owner 2026-12-18; nothing implemented — tasks `LLM-1`…`LLM-6` in
+[`planning/06-llm-provider.md`](planning/06-llm-provider.md).*
+
+- **Context.** Both original Gemini keys are committed to this **public** repo and Google does not
+  auto-revoke them (`SEC-2`). And the free tier moved: ~**20 requests/day per model per Cloud project**
+  against ~4–6 calls per question is **~4 questions/day**. The constraint stays *free, no card*, which
+  rules out GitHub Models (retired), Mistral (no free API), SambaNova (retired) and Cerebras (card).
+- **Decision.** Groq (`openai/gpt-oss-120b`) for all deterministic chat and prose; **Gemini on a new
+  key in a new Cloud project** for embeddings (`models/gemini-embedding-001`, which Groq has no product
+  for) and as the 429/outage fallback. Ids stay in env vars (`LLM-3`); `/health` reports provider and
+  model.
+- **Why (evidence, all vendor-documented and *unverified* — there is still no valid key of any kind).**
+  ~1,000 req/day vs ~20; an OpenAI-compatible API keeps Cloudflare and OpenRouter reachable without a
+  second rewrite; the provider boundary is already one file (`llm.py`) behind `BE-3`'s DI seam.
+- **Alternatives.** Gemini-only on a new key (~4 questions/day; rejected as primary, kept as fallback).
+  Cloudflare Workers AI (**the only candidate covering chat *and* embeddings from one account** —
+  rejected only on opaque "neuron" budgeting; the designated next move). OpenRouter `:free` (50
+  req/day account-wide — worse per question than Gemini).
+- **Trade-offs.** Two vendors, two dashboards, two failure modes; a Groq outage degrades to a ~20/day
+  cliff, not gracefully. Free tiers may log or train on prompts, so the UI needs a "don't enter
+  personal information" line.
+- **Consequences — the big one.** **Tokens replace calls as the binding constraint**, which re-opens
+  ADR-0006's stated reason and ADR-0007's whole stuffing strategy. The arithmetic is in Part 2.8: one
+  proposed `sql_generation` prompt (8,500–9,700 tok) exceeds the entire ~8,000-token minute. Re-arguing
+  ADR-0007 against a token budget is a **prerequisite** for `DATA-*` and `LLM-1`…`LLM-6`.
+- **How to revisit.** Task `LLM-6` records tokens per question on the first live deploy. If one
+  question exceeds the per-minute budget: Cloudflare Workers AI first (a config change), then cutting
+  stuffed context (a design change) — in that order.
+
+#### ADR-0014 — Route segments carry feature identity → [full ADR](adr/0014-route-based-frontend-navigation.md)
+
+*Also `FE-14`. **Proposed**, awaiting owner approval of
+[`planning/05`](planning/05-frontend-ux-and-navigation.md); `src/` untouched.*
+
+- **Context.** `dashboard/page.tsx` selects eight features with `useState` and imports all eight panels
+  at the top. **Nine of the high/medium navigation defects are one problem**: nothing is bookmarkable
+  (N-01), Back exits the dashboard to the login page (N-02), `next/link` is never imported so there is
+  no modifier-click or prefetch (N-03), the `sidebar_state` cookie is written and never read (N-07),
+  feature switches are silent to a screen reader (N-10), and `<h1>` plus `document.title` are identical
+  on every screen (N-11).
+- **Decision.** `/dashboard/<slug>` segments — `summary`, `h2h`, `ask`, `what-if`,
+  `history/{insights,queries}`, `about`, `contact` — with slugs declared **once** in `src/lib/nav.ts`,
+  submitted inputs in search params, and `dashboard/layout.tsx` as a Server Component hosting the
+  header, nav and a slug-keyed request store.
+- **Why (evidence).** Weighted scoring (`05` §4.1): **Routes 4.35 vs Workspace 3.65**, decided on the
+  execution model rather than elegance — routes decompose into 30–60-minute junior-sized units with a
+  clean revert at every step. Two correctness notes earned their keep: a `searchParams`-reading
+  `page.tsx` is **always dynamically rendered** and its `generateMetadata` costs a round trip per
+  switch; and Workspace's claim that params avoid remounting shared chrome **is equally true of
+  routes**, because a layout does not remount across sibling segments — which removed the main
+  technical argument for params.
+- **Alternatives.** Workspace + ⌘K (best discoverability and mobile UX, but four novel components and a
+  hand-rolled combobox — *the most likely thing in either plan to ship subtly broken* — sitting on the
+  critical path in front of nine high-severity bugs). `?feature=` as a minimal patch (pays for the URL
+  without getting the App Router conventions).
+- **Trade-offs.** 8 segments × up to 3 convention files; a bad URL becomes a 404; per-slug store state
+  must be bounded.
+- **Consequences.** **This supersedes `FE-11` in proposal** — `FE-11`'s own revisit trigger ("if
+  shareable deep links become a requirement") fired when the owner asked for shareable results. It also
+  makes the dashboard **crawlable for the first time**, so `robots: { index: false, follow: false }`
+  must ship in the *same commit* as the cut-over. Shared links **pre-fill and wait**: auto-running
+  would let one pasted link burn the rate-limit budget and trigger an unrequested cold start.
+- **How to revisit.** If a fifth or sixth top-level feature arrives and the sidebar stops fitting one
+  unscrolled group, re-evaluate the palette-first design. Note that **N-12 is untouched**: `/dashboard`
+  still has no guard, and routing makes the unguarded surface more reachable, not less (`SEC-5`).
+
 ### 5B — Load-bearing decisions already on the record
 
 #### HOST-1 — Backend runs on Render Free
@@ -865,19 +1066,30 @@ first, because 0004–0007 follow from it.
 - **Trade-offs.** **A one-way door for frontend AI.** Any future client-side model call needs a plugin
   re-added. Read this as a product decision, not a silent cleanup.
 
-#### LLM-7 — Treat Gemini free-tier RPM, not cost, as the binding limit
+#### LLM-7 — Treat free-tier rate limits, not cost, as the binding limit
 
-- **Context.** Exact free-tier rate limits **could not be verified** — the docs moved to
-  `aistudio.google.com/docs/*`, which 403s automated fetchers.
-- **Decision.** Plan around requests-per-minute: cap concurrency with a global `asyncio.Semaphore`, keep
-  the per-question call count low, and treat Flex/Priority inference tiers as unavailable (paid-only).
-- **Why.** One user question can burn 4–6 API requests. On a free key, a handful of simultaneous users
-  is a 429 storm long before it is a bill.
+> **Amended 2026-12-18 by [ADR-0013](adr/0013-llm-provider-groq-primary-gemini-embeddings.md)
+> (`LLM-15`): the *kind* of rate limit reversed.** The headline — "the free tier, not the bill, is what
+> you design against" — stands. The specific claim that **calls** are the scarce resource does not.
+
+- **Context (as recorded).** Exact Gemini free-tier rate limits **could not be verified** — the docs
+  moved to `aistudio.google.com/docs/*`, which 403s automated fetchers.
+- **Decision (as recorded).** Plan around requests-per-minute: cap concurrency with a global
+  `asyncio.Semaphore`, keep the per-question call count low, and treat Flex/Priority inference tiers as
+  unavailable (paid-only).
+- **Why (as recorded).** One user question can burn 4–6 API requests. On a free key, a handful of
+  simultaneous users is a 429 storm long before it is a bill.
 - **Trade-offs.** The concurrency cap means queueing under load on an already-slow box.
-- **Consequences.** This is the constraint that makes ADR-0006 correct: **spending prompt tokens to
-  delete a call is a good trade here, and would not be on a paid deployment.**
-- **How to revisit.** Read the actual limits in AI Studio in a browser and tune the semaphore. Reducing
-  the pipeline from 4–6 calls to 2–3 is the highest-leverage change — which ADR-0006 does.
+- **What changed.** The unknown is **closed**: Gemini is ~20 requests/day/model/project, so "cap
+  concurrency" was never going to be enough — ~4 questions/day is a dead product. Groq is now the
+  primary provider at ~1,000 req/day but ~**8,000 tokens/minute**. So the semaphore still earns its
+  place, but the thing it must protect is a **token** budget: prompt size, `RAG_K` and
+  `PROMPT_MAX_ROWS` are now capacity knobs, not quality knobs.
+- **Consequences.** The corollary this entry gave ADR-0006 — *spending prompt tokens to delete a call
+  is a good trade here* — **is void**. ADR-0006 survives on its 981-vs-983 measurement instead;
+  ADR-0007's stuffing strategy does not survive unexamined. See Part 2.8.
+- **How to revisit.** Measure it, do not read it: task `LLM-6` records tokens per question per endpoint
+  on the first live deploy. That number is what makes this entry a decision again rather than a belief.
 
 #### LLM-8 — Prompts are real templates; untrusted text never enters the system role
 
@@ -1190,10 +1402,21 @@ first, because 0004–0007 follow from it.
   future contributor will "fix" them and reintroduce the defect — which is exactly how
   `gemini-1.5-flash` survived a year past retirement.**
 - **Trade-offs.** Writing cost, and documents that go stale.
-- **Consequences, and the finding against it.** The register lived in `docs/research/decision-register-2026-12.md`
-  with `.team/` ignored at `.gitignore:41`, and there was no `docs/adr/`. **Ninety-five decisions were
-  invisible to every clone and every reviewer.** This document and [`adr/`](adr/README.md) exist to
-  close that.
+- **Consequences, and the two findings against it.**
+  1. **It was invisible.** The register and the audit artifacts were written under `.team/`, which is
+     ignored at `.gitignore:43`, and there was no `docs/adr/` at all. **Ninety-five decisions were
+     invisible to every clone and every reviewer.** That is fixed: they were copied to
+     [`research/decision-register-2026-12.md`](research/decision-register-2026-12.md) in `9aea145` and
+     [`planning/refactor/`](planning/refactor/) in `93f1d76`, and this document plus
+     [`adr/`](adr/README.md) are tracked. The register copy is **frozen at 2026-12-17** and carries no
+     forward references to any ADR, so a reader who lands there sees amended decisions as current —
+     Part 4 and `adr/README.md`'s Amendments table are the live view.
+  2. **It is not fully kept.** Of the 95 register entries, **49 record no alternatives and 17 record no
+     trade-off** — including `DEP-2` (the LangChain 1.x LCEL rewrite), `FE-11` (now contested by
+     ADR-0014), `QA-4`, `PROD-7`, and `PROC-8` itself. The Part 6 tables carry no alternatives column
+     either, so for those decisions the rejected options are recorded **nowhere**. The claim at the top
+     of this document is worded accordingly: alternatives are here *wherever a real alternative was
+     weighed*, not everywhere.
 
 #### PROD-7 — Replace the ≥90% accuracy gate with a coverage-capped metric
 
@@ -1222,7 +1445,8 @@ Context, the short reason, and the revisit trigger. Trade-offs are in the Part 4
 | HOST-2 | Cloud Run 1 GiB was the best technical fit and the original pick; **dropped because the free tier requires a card** | A card is ever added — this is the first move; it removes the OOM risk, the 0.1 CPU penalty and most of the cold wake in one step |
 | HOST-3 | HF's own `hub-docs` state that a Space running compute now requires a paid plan; only static Spaces are free | HF reverses the policy — it then beats Render on every axis except cold-wake-on-visit |
 | HOST-4 | Free-tier outbound networking is whitelist-only, which blocks `generativelanguage.googleapis.com` — every Gemini call. ASGI is beta. 100 CPU-s/day | They whitelist the endpoint *and* ASGI goes GA — neither is likely |
-| HOST-6 | Every pin requires `>=3.11`; the local machine has only 3.14, untested across this stack. Verifying inside the container means local drift cannot produce a false pass | The stack publishes 3.14 test coverage |
+| HOST-6 | Every pin requires `>=3.11`; the local machine has only 3.14, untested across this stack, so 3.12 is the build and deploy runtime | The stack publishes 3.14 test coverage |
+| HOST-10 | **Amends HOST-6's verification half.** The original rule — *every* backend check runs inside `docker run --rm -v "$PWD":/w …` — is unrunnable: Docker/colima is not running on this machine and installing it is out of scope. Verification therefore runs in `.venv` on **3.14** (`.venv/bin/ruff check python_backend && .venv/bin/ruff format --check python_backend && .venv/bin/python -m pytest python_backend/tests`, 546 tests, ~4 s, no network, no key). **The thing the container bought — local drift cannot produce a false pass — is genuinely lost**, and the only replacement is `QA-4`'s CI running the suite on 3.12. Until that workflow exists, nothing enforces 3.12 parity | Docker becomes available, **or** `QA-4` lands (whichever first) — and `QA-4` is task one regardless |
 | HOST-7 | Vercel resolves a loose `">=20"` to Node 26; Node 25 is already EOL. 24.x is current LTS and is what Vercel uses when `engines` names it | Node 26 reaches LTS and Next's release notes list it as tested |
 | HOST-8 | `${PORT}` is injected by Cloud Run, Render and Fly alike, so one Dockerfile serves every candidate. **One worker, because each carries its own LangChain + index working set** — a second doubles RAM for no throughput | Raise `--workers` only after moving to ≥1 GiB |
 | HOST-9 | Render sleeps after 15 min and takes ~1 min to wake; the wake must not be charged to a user question. A cron keep-alive was rejected — it burns the 750 instance-hours and defeats scale-to-zero | The sleep window changes, or the host becomes always-on |
@@ -1265,6 +1489,7 @@ Context, the short reason, and the revisit trigger. Trade-offs are in the Part 4
 | SEC-5 | All callers are server-side Next.js actions, so a shared secret between two trusted services is proportionate; the audit verifier flagged the full recommendation as heavy for this project. **The simulated client-side login stays simulated — the README must say so** | Any monetisation needs accounts, metering, quotas and billing: 3–4 unscoped weeks **neither upstream plan scheduled** |
 | SEC-6 | Keeping the browser on the Vercel origin means zero CORS in the normal path, the backend URL stays private, and rate limiting/caching have one place to live. Four typed actions were preferred over a catch-all proxy route, which would pass arbitrary paths through | Never `allow_origins=["*"]` with credentials |
 | SEC-7 | **The repo had no `.gitignore` at all — which is how the keys got in.** A one-time cleanup without a gate just restarts the clock | Blocked on `QA-4`: the workflow file does not exist |
+| SEC-8 | Each platform's variable name describes that platform's role — Render **is** the API (`API_SHARED_SECRET`), Vercel **calls** the backend (`BACKEND_SHARED_SECRET`) — and the value travels as `x-api-key`. The secret is generated by the owner (`openssl rand -hex 32`) and exists **only** in the two dashboards and a local gitignored `.env`: never in code, never in CI, never in Vercel's build output. One name on both sides was the obvious alternative and was rejected for the role-naming clarity; the cost is a rotation hazard with nothing asserting the two match | The first time a rotation breaks the frontend silently — then add a startup assertion or collapse to one name. Also revisit when real auth replaces the simulated login (`SEC-5`) |
 
 ### Backend
 
@@ -1289,7 +1514,7 @@ Context, the short reason, and the revisit trigger. Trade-offs are in the Part 4
 | FE-8 | Dark mode was configured with `data-theme` while the palette keys off `.dark`, so it **silently did nothing**; **no `Toaster` was mounted at all**, so every error toast was invisible; unversioned `localStorage` broke on shape change and reading it during render caused hydration mismatches | — |
 | FE-9 | Unused UI code is reviewed by nobody and shipped by everybody; `recharts` went with `BE-6` | Re-add from the generator if a chart feature lands |
 | FE-10 | Rendering model output as HTML is an XSS surface, and adding three dependencies plus a sanitiser while deleting the frontend LLM stack is too much in one PR | When a sanitiser can be reviewed on its own |
-| FE-11 | Route segments would make features linkable but are a structural rewrite of a 274-line page for no correctness gain; the a11y/responsive/pending defects are all fixed without it | If shareable deep links become a requirement |
+| FE-11 | Route segments would make features linkable but are a structural rewrite of a 274-line page for no correctness gain; the a11y/responsive/pending defects are all fixed without it | **Trigger fired.** The owner asked for shareable results and better navigation; `planning/05` §4 scored the two designs and chose routes. **Superseded in proposal by [ADR-0014](adr/0014-route-based-frontend-navigation.md)** — `FE-11` stands until that plan is approved |
 | FE-12 | Three `.find` calls over arrays of 4/2/2 in a click handler cost nothing measurable, and code-splitting eight small client components adds loading states and a request waterfall for negligible bytes. The genuinely useful halves **were** done | Only with a profile showing a cost |
 | FE-13 | An unlabelled input and a result region with no live announcement make the product unusable with a screen reader. These were tracked as real defects, not polish | Keep as a gate on every UI PR |
 
@@ -1374,11 +1599,19 @@ The audit found 100+ defects in a codebase written without a plan. The planning 
 than the re-doing cost, which is why `PROC-1` is in force and why this initiative produced planning
 artifacts only.
 
-But the corollary was learned the hard way: **95 recorded decisions lived in `docs/research/decision-register-2026-12.md`
-with `.team/` ignored at `.gitignore:41`.** The design run had to treat them as binding constraints
-while reading them from a file no clone, no reviewer and no future contributor would ever have. A
-decision record outside the repository is a decision nobody will find. That is why this file and
-[`adr/`](adr/README.md) are tracked.
+But the corollary was learned the hard way: **95 recorded decisions were written under `.team/`, which
+is ignored at `.gitignore:43`.** The design run had to treat them as binding constraints while reading
+them from a file no clone, no reviewer and no future contributor would ever have. A decision record
+outside the repository is a decision nobody will find.
+
+That is fixed — the register is tracked at
+[`research/decision-register-2026-12.md`](research/decision-register-2026-12.md) (`9aea145`) and the
+audit and refactor plan at [`planning/refactor/`](planning/refactor/) (`93f1d76`), alongside this file
+and [`adr/`](adr/README.md). The **second half** of the lesson is still live, though: a tracked record
+is not a current one. The register is frozen at 2026-12-17, has no forward links to any ADR, and still
+lists three questions as open that the ADRs decided. Publishing a decision record buys nothing unless
+something says which copy is authoritative — here, `KNOWLEDGE.md` Part 4 and `adr/README.md`'s
+Amendments table.
 
 ### 4. Code outranks prose — verify that a recorded gate exists
 
@@ -1471,7 +1704,10 @@ the next contributor will "fix" it back.
 | Unknown | Why it matters | Cost to close |
 |---|---|---|
 | **Query latency on Render's 0.1 CPU** | The 10× penalty is assumed and is load-bearing for every latency argument here. At ~3×, the compatibility candidate's latency objection mostly dissolves | One deploy and a timing endpoint — **the cheapest unknown in the project** |
-| **Gemini free-tier RPM** | `LLM-7` and ADR-0006 both rest on "calls are the binding limit" | Read it in AI Studio in a browser; the page 403s automated clients |
+| ~~**Gemini free-tier RPM**~~ — **closed 2026-12-18** | It is ~**20 requests/day per model per Cloud project** (`planning/06` §1), i.e. ~4 questions/day. That answer is also what demoted Gemini to fallback-and-embeddings (ADR-0013) and what killed the "calls are the binding limit" premise under `LLM-7`, ADR-0006 and ADR-0007 | — (vendor documentation; still unmeasured against a live key) |
+| **Groq's real TPM behaviour on `openai/gpt-oss-120b`** | ADR-0013's whole token budget rests on ~8,000 TPM, and on whether that is counted over input only or input+output. At ~8K a single proposed `sql_generation` prompt exceeds one minute | One deploy with task `LLM-6`'s token logging — the **new** cheapest unknown in the project |
+| **Whether `openai/gpt-oss-120b` exists on the free plan** | If not, the primary chat model becomes `llama-3.1-8b-instant` and the quality trade lands on the SQL stage, where it hurts most | Open the Groq console. Owner action §3 in `HANDOFF.md` |
+| **Whether Groq honours `temperature=0`** | `LLM-4` and every reproducible eval depend on it, and this project has already been bitten once by a library that silently strips `temperature` (Part 7, lesson 2) | Assert effective sampling parameters in task `LLM-1`'s tests |
 | **Cost to author one verified NL→SQL pair** | If it exceeds ~2 hours, 120–180 pairs is a quarter, not a phase, and a staged corpus (40 pairs, then grow) beats a big-bang rewrite | Author five and time them |
 | **Whether accuracy moves at all** | If P1 is flat and P2 is below 85%, ADR-0003's thesis is wrong | The frozen gold set, which must be built **before** anything changes |
 | **Obsolescence of the six pinned runtime dependencies** | No package-registry lookup has run | One `pip index` pass |
@@ -1495,7 +1731,11 @@ the next contributor will "fix" it back.
 
 - **Rotate the leaked Gemini keys** (`SEC-2`, `PROD-12`) — owner action, in AI Studio.
 - **Relabel "What-If" as illustrative** (`LLM-13`, `PROD-12`) — cheap, honest, and still not done.
-- **Stand up CI** (`QA-4`) — task one; every gate in the new design depends on it.
+- **Stand up CI** (`QA-4`) — task one; every gate in the new design depends on it, and since `HOST-10`
+  dropped container verification it is also the only thing that can enforce 3.12 parity.
+- **Re-argue ADR-0007's stuffing strategy against a token budget** (ADR-0013, Part 2.8) — a
+  prerequisite for `DATA-*` and `LLM-1`…`LLM-6`, not a follow-up. ~5,340 stuffed tokens per question
+  was priced against a call budget that no longer exists.
 
 ---
 
@@ -1503,8 +1743,14 @@ the next contributor will "fix" it back.
 
 | Document | What it adds |
 |---|---|
-| [`adr/README.md`](adr/README.md) | The twelve ADRs, with a reading order |
+| [`adr/README.md`](adr/README.md) | The fourteen ADRs, a reading order, and the Amendments table |
+| [`HANDOFF.md`](HANDOFF.md) | Where the work stands, what is waiting on the owner, and this machine's environment quirks |
 | [`design/data-and-rag/DESIGN.md`](design/data-and-rag/DESIGN.md) | The full recommended design: candidates, capacity numbers, failure modes, ship order |
-| [`design/data-and-rag/architecture.html`](design/data-and-rag/architecture.html) | The system diagram |
+| [`design/data-and-rag/architecture.html`](design/data-and-rag/architecture.html) | The system diagram — of the **proposed** system, not the one that ships |
+| [`design/navigation/`](design/navigation/) | Current-state navigation map and the two full candidates behind ADR-0014 |
 | [`product-analysis.md`](product-analysis.md) | Market, segments, risks K1/K4/K7, and the kill tests |
-| [`planning/05-frontend-ux-and-navigation.md`](planning/05-frontend-ux-and-navigation.md) | The frontend UX audit and navigation plan |
+| [`planning/05-frontend-ux-and-navigation.md`](planning/05-frontend-ux-and-navigation.md) | The frontend UX audit (measured) and the navigation plan → ADR-0014 |
+| [`planning/06-llm-provider.md`](planning/06-llm-provider.md) | The accepted Groq + Gemini decision, env vars and tasks `LLM-1`…`LLM-6` → ADR-0013 |
+| [`planning/`](planning/) `00`–`04` | Vision, requirements and capacity, data-source policy, the 86-task roadmap, pre-mortem |
+| [`research/decision-register-2026-12.md`](research/decision-register-2026-12.md) | The 95-entry source register — **frozen 2026-12-17**; Part 4 above is the live index |
+| [`planning/refactor/`](planning/refactor/) | The refactor plan and the 125 verified audit findings |
